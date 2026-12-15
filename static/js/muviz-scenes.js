@@ -257,7 +257,9 @@ vec3 scene(vec2 p) {
     // Near rings are drawn thicker, as they would be in perspective.
     float near = clamp(.45 / zk - 1., 0., 2.);
     float ring = hairline(ringPx, .75 + near * .9) * visible;
-    col += pal(.2 + h * .8) * ring * (.16 + h * 1.5 + h * h * 1.6) * fog;
+    // A floor bright enough that sparse music (spoken rap, quiet intros)
+    // still draws legible rings; loud bands climb towards the highlight.
+    col += pal(.38 + h * .62) * ring * (.34 + h * 1.3 + h * h * 1.3) * fog;
 
     // Rails, 12 around, give the walls structure; stronger near the viewer.
     float railCell = fract(a / TAU * 12. + .5);
