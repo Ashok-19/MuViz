@@ -250,7 +250,7 @@ vec3 scene(vec2 p) {
     float spacingPx = (.2 / zk - .2 / (zk + dz)) * uRes.y;
     float visible = smoothstep(2.5, 6., spacingPx) * step(.45, zk);
     float ring = hairline(ringPx, .75) * visible;
-    col += pal(.2 + h * .8) * ring * (.1 + h * 1.4 + h * h * 1.6) * fog;
+    col += pal(.2 + h * .8) * ring * (.16 + h * 1.5 + h * h * 1.6) * fog;
 
     // Faint rails, 12 around, for structure.
     float railCell = fract(a / TAU * 12. + .5);
@@ -304,7 +304,8 @@ vec3 scene(vec2 p) {
         q.x += sin(d * 90. - uTime * 1.3) * .0035 * (1. + d * 6.);
     }
 
-    float level = .55 + uBass * .55 + (uIntensity - 1.) * .25 + uDrop * .25;
+    // Overall energy leads (bass-light songs still glow); bass is an accent.
+    float level = .8 + uEnergy * .6 + uBass * .25 + (uIntensity - 1.) * .25 + uDrop * .25;
     float sy = q.y - horizon;
 
     vec3 col = mix(uPal[0] * .9, uPal[0] * .2, smoothstep(0., .55, sy));

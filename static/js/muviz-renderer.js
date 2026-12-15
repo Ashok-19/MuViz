@@ -729,13 +729,23 @@ void main() {
             return !!entry && entry.state !== 'failed';
         }
 
+        // Shuffle-bag: every usable scene plays once before any repeats, and
+        // a new round never starts with the scene that just ended.
         randomScene() {
-            const candidates = [];
-            for (let i = 0; i < this.scenes.length; i += 1) {
-                if (i !== this.activeScene && this.isSceneUsable(i)) candidates.push(i);
+            this.sceneBag = (this.sceneBag || []).filter(i => i !== this.activeScene && this.isSceneUsable(i));
+            if (!this.sceneBag.length) {
+                const all = [];
+                for (let i = 0; i < this.scenes.length; i += 1) {
+                    if (i !== this.activeScene && this.isSceneUsable(i)) all.push(i);
+                }
+                for (let i = all.length - 1; i > 0; i -= 1) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [all[i], all[j]] = [all[j], all[i]];
+                }
+                this.sceneBag = all;
             }
-            if (!candidates.length) return;
-            this.setScene(candidates[Math.floor(Math.random() * candidates.length)]);
+            if (!this.sceneBag.length) return;
+            this.setScene(this.sceneBag.shift());
         }
 
         setPalette(colors, immediate = false) {
