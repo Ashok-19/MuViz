@@ -1,6 +1,6 @@
 # MuViz
 
-MuViz is a Django music visualizer app with two playback/visual modes and karaoke-style lyrics.
+MuViz is a Django music visualizer: a cinematic WebGL2 engine with six hand-built scenes, Milkdrop and spectrum modes, and karaoke-style synced lyrics.
 
 ***Demo -> [MuViz](https://muviz.onrender.com/)*** 
 
@@ -8,24 +8,40 @@ MuViz is a Django music visualizer app with two playback/visual modes and karaok
 
 ## Main Features
 
-- Upload local audio files (single or multi-file queue upload, up to 10 files per batch).
-- Ingest remote audio links (SoundCloud, Internet Archive, direct audio URL).
-- Play audio in a full-screen visualizer player.
-- Navigate queued tracks with on-screen previous/next controls.
-- Switch between:
-  - Milkdrop mode (`butterchurn`)
-  - Spectrum mode (`audiomotion-analyzer`)
-- Control playback (seek, volume, mute, fullscreen, hide controls, keyboard shortcuts).
-- Show synced lyrics with progressive per-word highlight and availability-aware UI state.
-- Cache resolved LRC lyrics on the track record.
+- Upload local audio (single files or a multi-file queue). Title, artist, album, duration and embedded cover art are read from the file's tags.
+- Ingest remote links: SoundCloud, Internet Archive, direct audio URLs (artwork is fetched too).
+- Library on the landing page: recent tracks with covers; click one (or **Play all**) to play the library as a queue.
+- Full-screen player with three visual modes:
+  - **Cinematic** (default): MuViz's own WebGL2 engine with six hand-built scenes.
+  - **Milkdrop**: `butterchurn` with a quality-scored preset catalog.
+  - **Spectrum**: `audiomotion-analyzer` styles.
+- Seekable playback (HTTP Range), volume/mute, fullscreen, queue with auto-advance, Media Session (hardware media keys).
+- Synced karaoke-style lyrics (LRCLIB, then `syncedlyrics`), resolved in the background so playback never waits.
 
-## Recent Visualizer Upgrades
+## Cinematic Engine
 
-- Quality-scored Milkdrop catalog with profile filters: `ultra`, `high`, `balanced`, `all`.
-- Favorites-only filtering and weighted random preset selection.
-- Beat-reactive Milkdrop switching with sensitivity control.
-- Expanded preset sources via bundled extra packs (`Extra`, `Extra2`, `MD1`) plus curated weekly internet presets.
-- Startup gate overlay in player so interactions unlock only after queue and lyric preparation completes.
+Files: `static/js/audio-analyzer.js`, `static/js/muviz-renderer.js`, `static/js/muviz-scenes.js`.
+
+Scenes:
+
+| # | Scene | What it is |
+|---|-------|------------|
+| 1 | Halo | Album art as a glass disc, ringed by anti-aliased spectrum hairlines; the kick lands on its rim light. |
+| 2 | Tunnel | Rails of light where angle = frequency and depth = time, so the music streams away from you. |
+| 3 | Aurora | Folded curtains of light, built as a volume of stacked slices, over a mirrored sea; hi-hats make the stars twinkle. |
+| 4 | Mandala | Domain-warped marbling (after Inigo Quilez) folded into a seamless six-way mirror. |
+| 5 | Ridgeline | The *Unknown Pleasures* pulsar plot, drawn live from the spectrum history with true occlusion. |
+| 6 | Echo | MilkDrop-style feedback with radius-dependent zoom, frame-rate independent decay and a soft limit. |
+
+Design rules the scenes follow (from a research pass over MilkDrop's authoring guide, Inigo Quilez's articles, Apple/Spotify motion-art guidelines, colour-science and MIR literature):
+
+- **Hierarchy, not "everything pulses".** Each scene has one focal element and one or two audio-reactive channels; everything else drifts slowly.
+- **Audio signals by role** (`AudioAnalyzer`): levels (bass/mid/treble/energy), hits (kick, beat, hi-hat), presence (`intensity`, a slow section trend where 1 = normal), clocks (`flow` integrates energy into motion; `phase` follows the tempo) and events (beats, drops).
+- **Visuals land when you hear the sound**: features are delayed by the AudioContext output latency (matters most on Bluetooth).
+- **Scene changes follow the music**: on a detected drop, or on a 16-beat phrase boundary once the cycle time is up.
+- **Restrained colour**: role-based palettes (ground, body, light, highlight) instead of hue cycling. Album-art palettes take only the artwork's hues (OKLCH) and assign lightness and chroma by role, so they never turn muddy.
+- **Filmic finish**: energy-conserving bloom (Karis-averaged, no hard threshold), AgX tonemapping (saturated lights roll off to white without hue skew), faint halation, mid-tone grain, ~1.5 px edge aberration, a gentle vignette and triangular dither against banding.
+- **Light on hardware**: internal render target capped at ~1.6 MP (upscaled), adaptive resolution, ~60 fps cap (30 fps while paused), Milkdrop canvas capped at ~2 MP.
 
 ## Tech Stack
 
@@ -56,48 +72,33 @@ Notes:
 ## Project Layout
 
 ```text
-forge-website/
+MuViz/
   manage.py
   requirements.txt
-  build.sh
-  Dockerfile
-  render.yaml
-  muviz/
-    settings.py
-    urls.py
+  build.sh  Dockerfile  render.yaml
+  muviz/            settings.py, urls.py
   visualizer/
-    models.py
-    views.py
-    urls.py
-    forms.py
+    models.py  views.py  urls.py  forms.py  admin.py
+    media.py          # media serving with HTTP Range (seeking)
     services/
-      lyrics.py
-      remote_audio.py
+      artwork.py      # embedded / remote cover art
+      lyrics.py       # LRCLIB + syncedlyrics, miss cache
+      remote_audio.py # SoundCloud / Internet Archive / direct URLs
     migrations/
     tests.py
-  templates/visualizer/
-    base.html
-    index.html
-    player.html
+  templates/visualizer/  base.html  index.html  player.html
   static/
-    css/
-      design-system.css
-      layout.css
-      visualizer.css
+    css/  design-system.css  layout.css  visualizer.css
     js/
-      app.js
-      presets.js
-      visualizer-engine.js
-      open-karaoke-lyrics.js
-      audio-engine.js
-  media/
-    tracks/
+      app.js               # landing page: uploads, links, library
+      visualizer-engine.js # player: modes, settings, queue, lyrics, shortcuts
+      audio-analyzer.js    # FFT -> musical features
+      muviz-renderer.js    # WebGL2 pipeline (HDR, bloom, grade)
+      muviz-scenes.js      # scene shaders + palettes
+      lyrics-display.js    # karaoke lyric renderer
+      presets.js           # spectrum presets
+  media/  tracks/  covers/
 ```
-
-Static file note:
-
-- Runtime static files are taken from top-level `static/` (`STATICFILES_DIRS` in `muviz/settings.py`).
-- `muviz/static/` contains duplicates and is not the primary runtime source.
 
 ## Local Setup
 
@@ -158,7 +159,7 @@ Upload constraints:
 - `POST /api/presets/save/` -> create custom preset
 - `DELETE /api/presets/<preset_id>/delete/` -> delete non-built-in preset
 - `GET /api/lyrics/<track_id>/` -> lyrics availability + provider metadata
-- `GET /api/lyrics/<track_id>/lrc/` -> normalized LRC plain text
+- `GET /api/lyrics/<track_id>/lrc/` -> normalized LRC plain text (`204` when no lyrics exist)
 
 ## Data Models
 
@@ -169,7 +170,8 @@ Upload constraints:
 - Source fields: `source`, `source_url`, `source_identifier`
 - Lyrics cache: `lyrics_lrc`
 - Remote status: `preview_only`
-- Helper properties: `audio_url`, `has_audio_source`
+- Cover art: `cover`
+- Helper properties: `audio_url`, `cover_url`, `has_audio_source`
 
 ### Preset
 
@@ -179,34 +181,23 @@ Upload constraints:
 
 ## Player Behavior
 
-Player template: `templates/visualizer/player.html`
+Player template: `templates/visualizer/player.html`; orchestration: `static/js/visualizer-engine.js`.
 
-Frontend orchestration: `static/js/visualizer-engine.js`
-
-- Creates Web Audio context and media element source.
-- Initializes selected visualizer mode on demand.
-- Default mode is `milkdrop`.
-- Supports Milkdrop preset browsing/search/auto-cycle plus quality profiles and beat-reactive transitions.
-- Supports Spectrum style + gradient + reflection/radial/mirror controls.
-- Handles play/pause/seek/volume/mute/fullscreen/hide-controls.
-- Supports queue navigation controls and queue status display when multiple tracks are queued.
-- Locks interactive controls during startup preparation and unlocks after lyrics precheck/preload stage.
-- Fetches and renders LRC lyrics through `OpenKaraokeLyricsDisplay`.
+- Click-to-start splash (browsers need a gesture before audio), then the controls auto-hide after a few seconds of stillness.
+- Settings (mode, scene, palette, sensitivity, bloom, quality, volume, lyrics) persist in `localStorage`.
+- Milkdrop and Spectrum libraries are lazy-loaded the first time those modes are opened.
+- Double-click toggles fullscreen.
 
 Keyboard shortcuts:
 
-- `Space`: play/pause
-- `L`: lyrics on/off
-- `F`: fullscreen
-- `H`: hide/show bottom bar
-- `N`: next Milkdrop preset
-- `P`: previous Milkdrop preset
-- `R`: random Milkdrop preset
-- `B`: toggle beat-reactive Milkdrop switching
-- `[`: previous track in queue
-- `]`: next track in queue
-- `Left/Right`: seek -/+ 5 seconds
-- `Up/Down`: volume -/+ 5%
+- `Space` / `K`: play / pause
+- `F`: fullscreen, `H`: hide / show controls, `C`: settings panel, `Esc`: close panel
+- `L`: lyrics on / off, `M`: mute
+- `N` / `P` / `R`: next / previous / random scene (or Milkdrop preset)
+- `1`–`6`: jump to a cinematic scene
+- `B`: Milkdrop switch-on-drops
+- `[` / `]`: previous / next track in the queue
+- `Left` / `Right`: seek -/+ 5 s, `Up` / `Down`: volume -/+ 5%
 
 ## Lyrics Resolution Flow
 
@@ -219,7 +210,7 @@ Resolution order:
 3. Fallback to `syncedlyrics` package lookup.
 4. If only plain lyrics are found, estimate timestamps into LRC.
 
-Frontend renderer: `static/js/open-karaoke-lyrics.js`
+Frontend renderer: `static/js/lyrics-display.js`
 
 - Parses synced and plain lyrics.
 - Rebuilds compact/collapsed text into display tokens.
@@ -234,10 +225,7 @@ python manage.py migrate
 python manage.py test
 ```
 
-Current test status in this workspace:
-
-- `python manage.py test visualizer` runs 12 tests.
-- All 12 tests are passing.
+`python manage.py test visualizer` runs 29 tests (uploads with tag/cover extraction, link ingest, library, player, lyrics cache, Range requests incl. 206/416 and path traversal). Tests write media into a temporary directory, never into `media/`.
 
 ## Deployment
 
@@ -258,6 +246,6 @@ Container startup command runs `collectstatic`, `migrate`, then `gunicorn`.
 ## Troubleshooting
 
 - Upload rejected: check extension/size limits in `muviz/settings.py`.
-- Visualizer not rendering: check CDN access for `butterchurn`, `butterchurn-presets`, `audiomotion-analyzer`.
+- Cinematic mode needs WebGL2 (any current browser). Milkdrop / Spectrum modes load `butterchurn` / `audiomotion-analyzer` from a CDN on first use.
 - Lyrics not available: provider may not have track data; app returns `available=false`.
 - Frontend changes not appearing: hard refresh the browser to clear cached static assets.
