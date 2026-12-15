@@ -513,11 +513,11 @@ vec3 scene(vec2 p) {
     // palettes: one or two hues plus warm or cool near-white, never a rainbow.
     const PALETTES = [
         { id: 'ember', name: 'Ember', colors: ['#0c0706', '#b8431f', '#f0a04b', '#fbe7c6'] },
-        { id: 'nocturne', name: 'Nocturne', colors: ['#05090b', '#1f6f78', '#e3a548', '#f3ead7'] },
-        { id: 'tide', name: 'Tide', colors: ['#03080d', '#1d4e89', '#5fb7c4', '#e6f1ee'] },
+        { id: 'nocturne', name: 'Nocturne', colors: ['#05090b', '#27757e', '#e3a548', '#f3ead7'] },
+        { id: 'tide', name: 'Tide', colors: ['#03080d', '#396aa7', '#5fb7c4', '#e6f1ee'] },
         { id: 'boreal', name: 'Boreal', colors: ['#030807', '#1d8a63', '#8fdcbc', '#e4ecff'] },
-        { id: 'velvet', name: 'Velvet', colors: ['#09050b', '#7a2e5a', '#d9566b', '#f6d5b8'] },
-        { id: 'dusk', name: 'Dusk', colors: ['#08051a', '#4b2a8a', '#e07a68', '#ffcf9e'] },
+        { id: 'velvet', name: 'Velvet', colors: ['#09050b', '#984a75', '#d9566b', '#f6d5b8'] },
+        { id: 'dusk', name: 'Dusk', colors: ['#08051a', '#6f53b6', '#e07a68', '#ffcf9e'] },
         { id: 'glacier', name: 'Glacier', colors: ['#04070c', '#4a6fa5', '#a8c5e2', '#f4f7fb'] },
         { id: 'silver', name: 'Silver', colors: ['#060606', '#6f6a64', '#d8d2c8', '#fff8ec'] },
     ];
