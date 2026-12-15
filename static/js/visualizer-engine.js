@@ -1,132 +1,99 @@
 /* ═══════════════════════════════════════════════
-   VISUALIZER ENGINE — MuViz
-   Orchestrates butterchurn (Milkdrop),
-   audioMotion-analyzer (Spectrum), and Braccato lyrics
+   VISUALIZER ENGINE — MuViz player orchestrator
+   Modes: Cinematic (MuViz WebGL engine),
+          Milkdrop (butterchurn), Spectrum (audioMotion)
+   Plus playback, queue, lyrics and settings.
    ═══════════════════════════════════════════════ */
 
 (function () {
     'use strict';
 
-    const audioEl = document.getElementById('audioEl');
+    const $ = id => document.getElementById(id);
+    const TRACK = window.TRACK || {};
+    const audioEl = $('audioEl');
     if (!audioEl) return;
 
-    const playerPage = document.getElementById('playerPage');
-    const playBtn = document.getElementById('playBtn');
-    const seekBar = document.getElementById('seekBar');
-    const currentTimeEl = document.getElementById('currentTime');
-    const totalTimeEl = document.getElementById('totalTime');
-    const volumeSlider = document.getElementById('volumeSlider');
-    const muteBtn = document.getElementById('muteBtn');
-    const fullscreenBtn = document.getElementById('fullscreenBtn');
-    const hideBarBtn = document.getElementById('hideBarBtn');
-    const showBarBtn = document.getElementById('showBarBtn');
-    const prevTrackBtn = document.getElementById('prevTrackBtn');
-    const nextTrackBtn = document.getElementById('nextTrackBtn');
-    const queueStatusEl = document.getElementById('queueStatus');
-    const bottomBar = document.getElementById('bottomBar');
-    const lyricsOverlay = document.getElementById('lyricsOverlay');
-    const lyricsDisplay = document.getElementById('lyricsDisplay');
-    const lyricsStatus = document.getElementById('lyricsStatus');
-    const lyricsBtn = document.getElementById('lyricsBtn');
-    const startupOverlay = document.getElementById('startupOverlay');
-    const startupTitle = document.getElementById('startupTitle');
-    const startupSubtitle = document.getElementById('startupSubtitle');
+    const el = {
+        page: $('playerPage'),
+        splash: $('splash'),
+        splashPlay: $('splashPlay'),
+        splashQueue: $('splashQueue'),
+        splashHint: $('splashHint'),
+        playBtn: $('playBtn'),
+        seekBar: $('seekBar'),
+        currentTime: $('currentTime'),
+        totalTime: $('totalTime'),
+        volumeSlider: $('volumeSlider'),
+        muteBtn: $('muteBtn'),
+        fullscreenBtn: $('fullscreenBtn'),
+        hideBarBtn: $('hideBarBtn'),
+        showBarBtn: $('showBarBtn'),
+        prevTrackBtn: $('prevTrackBtn'),
+        nextTrackBtn: $('nextTrackBtn'),
+        sceneBtn: $('sceneBtn'),
+        queueStatus: $('queueStatus'),
+        bottomBar: $('bottomBar'),
+        lyricsOverlay: $('lyricsOverlay'),
+        lyricsDisplay: $('lyricsDisplay'),
+        status: $('lyricsStatus'),
+        lyricsBtn: $('lyricsBtn'),
+        panel: $('controlPanel'),
+        panelToggle: $('panelToggle'),
+        panelClose: $('panelClose'),
+        sceneHud: $('sceneHud'),
+        muvizCanvas: $('muvizCanvas'),
+        mdCanvas: $('milkdropCanvas'),
+        amContainer: $('spectrumContainer'),
+    };
 
+    const SETTINGS_KEY = 'muviz-settings';
     const QUEUE_STORAGE_KEY = 'muviz-play-queue';
     const LYRICS_STATUS_STORAGE_KEY = 'muviz-lyrics-status';
+    const AUTOPLAY_KEY = 'muviz-autoplay';
+    const MODES = ['cinematic', 'milkdrop', 'spectrum'];
 
-    let startupReady = false;
+    const MILKDROP_SCRIPTS = [
+        'https://cdn.jsdelivr.net/npm/butterchurn@2.6.7/lib/butterchurn.min.js',
+        'https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresets.min.js',
+        'https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresetsExtra.min.js',
+        'https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresetsExtra2.min.js',
+        'https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresetsMD1.min.js',
+    ];
+    const SPECTRUM_SCRIPTS = [
+        'https://cdn.jsdelivr.net/npm/audiomotion-analyzer@4.5.4/dist/index.min.js',
+    ];
 
-    let audioCtx = null;
-    let sourceNode = null;
-    let analysisAnalyser = null;
-    let analysisFreqData = null;
-    let analysisPrevFreqData = null;
-
-    function ensureAudioPipeline() {
-        if (!audioCtx) {
-            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            sourceNode = audioCtx.createMediaElementSource(audioEl);
-            sourceNode.connect(audioCtx.destination);
-        }
-
-        if (!analysisAnalyser && audioCtx && sourceNode) {
-            analysisAnalyser = audioCtx.createAnalyser();
-            analysisAnalyser.fftSize = 2048;
-            analysisAnalyser.smoothingTimeConstant = 0.72;
-            analysisAnalyser.minDecibels = -90;
-            analysisAnalyser.maxDecibels = -10;
-            sourceNode.connect(analysisAnalyser);
-
-            analysisFreqData = new Uint8Array(analysisAnalyser.frequencyBinCount);
-            analysisPrevFreqData = new Uint8Array(analysisAnalyser.frequencyBinCount);
-        }
-
-        return { audioCtx, sourceNode };
-    }
-
-    async function primeAudioPipeline() {
-        const { audioCtx: ctx } = ensureAudioPipeline();
-        if (ctx.state === 'suspended') {
-            await ctx.resume();
-        }
-        ensureModeVisualizer();
-        return ctx;
-    }
-
-    const engine = {
-        mode: 'milkdrop',
-        milkdrop: null,
-        mdCanvas: document.getElementById('milkdropCanvas'),
-        mdCanvasEventsBound: false,
-        mdContextLost: false,
-        mdRecovering: false,
-        mdRenderErrorStreak: 0,
-        mdLastRenderErrorAt: 0,
-        mdBadPresetNames: new Set(),
-        mdPresets: {},
-        mdPresetNames: [],
-        mdCatalog: [],
-        mdVisiblePresetIndices: [],
-        mdCurrentIdx: 0,
-        mdInitialPresetChosen: false,
-        mdBlendTime: 1.5,
+    const DEFAULT_SETTINGS = {
+        mode: 'cinematic',
+        scene: null,
+        palette: 'auto',
+        autoCycle: true,
+        cycleSeconds: 40,
+        sensitivity: 1,
+        bloom: 1,
+        postFx: true,
+        quality: 'auto',
+        volume: 0.8,
+        muted: false,
+        lyricsOn: false,
         mdAutoCycle: true,
-        mdCycleTime: 5,
-        mdQualityProfile: window.MILKDROP_DEFAULT_QUALITY_PROFILE || 'high',
+        mdCycleTime: 25,
+        mdBlendTime: 2.7,
+        mdBeatReactive: false,
+        mdQualityProfile: 'high',
         mdFavoritesOnly: false,
-        mdLastFilter: '',
-        mdBeatReactive: true,
-        mdBeatSensitivity: 1.05,
-        mdBeatLastSwitchAt: 0,
-        mdBeatSwitchCooldownMs: 1800,
-        mdThirdPartyLoading: false,
-        mdThirdPartyLoaded: false,
-        mdCycleTimer: null,
-        mdAnimFrame: null,
-        audioMotion: null,
-        amContainer: document.getElementById('spectrumContainer'),
-        reactive: {
-            fluxAvg: 0,
-            energyAvg: 0,
-            bassAvg: 0,
-            lastBeatAt: 0,
-        },
+        spectrumPreset: 0,
     };
 
-    const queue = {
-        tracks: [],
-        index: -1,
-        active: false,
-    };
+    // ── Utilities ────────────────────────────────
 
     function clamp(value, min, max) {
         return Math.max(min, Math.min(max, value));
     }
 
-    function safeReadJSON(key, fallback) {
+    function readJSON(storage, key, fallback) {
         try {
-            const raw = sessionStorage.getItem(key);
+            const raw = storage.getItem(key);
             if (!raw) return fallback;
             const parsed = JSON.parse(raw);
             return parsed && typeof parsed === 'object' ? parsed : fallback;
@@ -135,887 +102,42 @@
         }
     }
 
-    function safeWriteJSON(key, value) {
+    function writeJSON(storage, key, value) {
         try {
-            sessionStorage.setItem(key, JSON.stringify(value));
+            storage.setItem(key, JSON.stringify(value));
         } catch (_) {
-            // Storage can fail in strict browser modes.
+            // Storage can be unavailable in strict privacy modes.
         }
     }
 
-    function initQueue() {
-        const stored = safeReadJSON(QUEUE_STORAGE_KEY, {});
-        const tracks = Array.isArray(stored.tracks) ? stored.tracks : [];
-        const currentId = Number(window.TRACK && window.TRACK.id);
-        const index = tracks.findIndex(track => Number(track.id) === currentId);
+    const settings = Object.assign({}, DEFAULT_SETTINGS, readJSON(window.localStorage, SETTINGS_KEY, {}));
+    let saveTimer = 0;
+    function saveSettings() {
+        window.clearTimeout(saveTimer);
+        saveTimer = window.setTimeout(() => writeJSON(window.localStorage, SETTINGS_KEY, settings), 250);
+    }
 
-        if (index < 0 || tracks.length < 2) {
-            queue.active = false;
-            queue.tracks = tracks;
-            queue.index = index;
-            return;
+    const scriptCache = new Map();
+    function loadScript(src) {
+        if (!scriptCache.has(src)) {
+            scriptCache.set(src, new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = src;
+                script.async = false;
+                script.onload = () => resolve();
+                script.onerror = () => {
+                    scriptCache.delete(src);
+                    reject(new Error('Failed to load ' + src));
+                };
+                document.head.appendChild(script);
+            }));
         }
-
-        queue.active = true;
-        queue.tracks = tracks;
-        queue.index = index;
+        return scriptCache.get(src);
     }
 
-    function updateQueueUI() {
-        if (queueStatusEl) {
-            if (queue.active) {
-                queueStatusEl.textContent = '• Queue ' + (queue.index + 1) + '/' + queue.tracks.length;
-            } else {
-                queueStatusEl.textContent = '';
-            }
-        }
-
-        if (prevTrackBtn) {
-            const canPrev = queue.active && queue.index > 0;
-            prevTrackBtn.disabled = !canPrev;
-            prevTrackBtn.classList.toggle('disabled', !canPrev);
-        }
-
-        if (nextTrackBtn) {
-            const canNext = queue.active && queue.index >= 0 && queue.index < queue.tracks.length - 1;
-            nextTrackBtn.disabled = !canNext;
-            nextTrackBtn.classList.toggle('disabled', !canNext);
-        }
+    function loadScripts(list) {
+        return Promise.all(list.map(loadScript));
     }
-
-    function navigateQueueTo(index) {
-        if (!queue.active || index < 0 || index >= queue.tracks.length) return false;
-        const next = queue.tracks[index];
-        if (!next || Number(next.id) === Number(window.TRACK.id)) return false;
-
-        window.location.href = '/play/' + next.id + '/';
-        return true;
-    }
-
-    function goToNextQueueTrack() {
-        if (!queue.active) return false;
-        return navigateQueueTo(queue.index + 1);
-    }
-
-    function goToPrevQueueTrack() {
-        if (!queue.active) return false;
-        return navigateQueueTo(queue.index - 1);
-    }
-
-    function setStartupPhase(title, subtitle) {
-        if (startupTitle && title) startupTitle.textContent = title;
-        if (startupSubtitle && subtitle) startupSubtitle.textContent = subtitle;
-    }
-
-    function setStartupLock(locked) {
-        const controls = [
-            playBtn,
-            prevTrackBtn,
-            nextTrackBtn,
-            muteBtn,
-            fullscreenBtn,
-            hideBarBtn,
-            showBarBtn,
-            lyricsBtn,
-            seekBar,
-            volumeSlider,
-            document.getElementById('panelToggle'),
-            document.getElementById('panelClose'),
-            document.getElementById('mdPresetSearch'),
-            document.getElementById('mdQualityProfile'),
-            document.getElementById('mdAutoCycle'),
-            document.getElementById('mdFavoritesOnly'),
-            document.getElementById('mdBeatReactive'),
-            document.getElementById('mdCycleTime'),
-            document.getElementById('mdBlendTime'),
-            document.getElementById('mdBeatSensitivity'),
-        ];
-
-        controls.forEach(control => {
-            if (!control) return;
-            control.disabled = !!locked;
-            control.classList.toggle('disabled', !!locked);
-        });
-
-        document.querySelectorAll('.mode-btn, .spectrum-style-btn, .preset-card, .md-preset-item').forEach(el => {
-            el.classList.toggle('disabled', !!locked);
-            if (locked) {
-                el.setAttribute('aria-disabled', 'true');
-            } else {
-                el.removeAttribute('aria-disabled');
-            }
-        });
-    }
-
-    function hideStartupOverlay() {
-        if (!startupOverlay) return;
-        startupOverlay.classList.add('hidden');
-    }
-
-    function getMilkdropProfile() {
-        if (typeof window.getMilkdropQualityProfile === 'function') {
-            return window.getMilkdropQualityProfile(engine.mdQualityProfile);
-        }
-        return { id: 'all', minScore: 0 };
-    }
-
-    function rebuildMilkdropCatalog() {
-        if (typeof window.buildMilkdropCatalog === 'function') {
-            engine.mdCatalog = window.buildMilkdropCatalog(engine.mdPresetNames);
-            return;
-        }
-
-        engine.mdCatalog = engine.mdPresetNames.map((name, index) => ({
-            name,
-            index,
-            score: 50,
-            tags: [],
-            isFavorite: false,
-        }));
-    }
-
-    function asPresetMap(rawPack) {
-        if (!rawPack) return null;
-        if (typeof rawPack.getPresets === 'function') {
-            return rawPack.getPresets();
-        }
-        if (typeof rawPack === 'object') {
-            return rawPack;
-        }
-        return null;
-    }
-
-    function mergePresetPack(target, rawPack, prefix = '') {
-        const pack = asPresetMap(rawPack);
-        if (!pack || typeof pack !== 'object') return 0;
-
-        let added = 0;
-        Object.keys(pack).forEach(name => {
-            const finalName = prefix ? prefix + name : name;
-            if (!target[finalName]) {
-                target[finalName] = pack[name];
-                added += 1;
-            }
-        });
-
-        return added;
-    }
-
-    async function fetchJSON(url) {
-        const response = await fetch(url, { cache: 'force-cache' });
-        if (!response.ok) {
-            throw new Error('HTTP ' + response.status + ' for ' + url);
-        }
-        return response.json();
-    }
-
-    async function mapWithConcurrency(items, limit, worker) {
-        const output = new Array(items.length);
-        let cursor = 0;
-
-        async function run() {
-            while (cursor < items.length) {
-                const index = cursor;
-                cursor += 1;
-                try {
-                    output[index] = await worker(items[index], index);
-                } catch (_) {
-                    output[index] = null;
-                }
-            }
-        }
-
-        const workers = [];
-        const workerCount = Math.max(1, Math.min(limit, items.length));
-        for (let i = 0; i < workerCount; i += 1) {
-            workers.push(run());
-        }
-
-        await Promise.all(workers);
-        return output;
-    }
-
-    async function loadThirdPartyInternetPresets() {
-        if (engine.mdThirdPartyLoading || engine.mdThirdPartyLoaded) return;
-        engine.mdThirdPartyLoading = true;
-
-        try {
-            const manifest = await fetchJSON('https://unpkg.com/butterchurn-presets-weekly@0.0.4/weeks/presets.json');
-            const entries = Object.entries(manifest || {});
-            if (!entries.length) return;
-
-            const baseNames = entries.map(([name]) => name);
-            let scored = baseNames.map((name, index) => ({ name, score: 50, index }));
-
-            if (typeof window.buildMilkdropCatalog === 'function') {
-                scored = window.buildMilkdropCatalog(baseNames).map(entry => ({
-                    name: entry.name,
-                    score: entry.score,
-                }));
-            }
-
-            scored.sort((a, b) => b.score - a.score);
-            const topSelection = scored.slice(0, 120);
-            const selectionMap = new Map(topSelection.map(item => [item.name, item.score]));
-
-            const selectedEntries = entries
-                .filter(([name]) => selectionMap.has(name))
-                .sort((a, b) => (selectionMap.get(b[0]) || 0) - (selectionMap.get(a[0]) || 0));
-
-            const loaded = await mapWithConcurrency(selectedEntries, 6, async ([name, url]) => {
-                const preset = await fetchJSON(url);
-                return { name, preset };
-            });
-
-            let added = 0;
-            loaded.forEach(item => {
-                if (!item || !item.preset || typeof item.preset !== 'object') return;
-                const finalName = '[Weekly] ' + item.name;
-                if (!engine.mdPresets[finalName]) {
-                    engine.mdPresets[finalName] = item.preset;
-                    added += 1;
-                }
-            });
-
-            if (added > 0) {
-                engine.mdPresetNames = Object.keys(engine.mdPresets).sort((a, b) => a.localeCompare(b));
-                rebuildMilkdropCatalog();
-                const search = document.getElementById('mdPresetSearch');
-                buildMilkdropPresetList(search ? search.value : '');
-            }
-        } catch (error) {
-            console.warn('Unable to load third-party internet presets:', error);
-        } finally {
-            engine.mdThirdPartyLoading = false;
-            engine.mdThirdPartyLoaded = true;
-        }
-    }
-
-    function getPresetPoolIndices() {
-        if (engine.mdVisiblePresetIndices.length > 0) {
-            return engine.mdVisiblePresetIndices;
-        }
-        const hasFilter = Boolean(engine.mdLastFilter) || engine.mdFavoritesOnly || getMilkdropProfile().minScore > 0;
-        if (hasFilter) {
-            return [];
-        }
-        return engine.mdPresetNames.map((_, idx) => idx);
-    }
-
-    function computeBandAverage(minHz, maxHz) {
-        if (!analysisAnalyser || !analysisFreqData || !audioCtx) return 0;
-        const nyquist = audioCtx.sampleRate / 2;
-        const binCount = analysisFreqData.length;
-        const minBin = Math.max(0, Math.floor((minHz / nyquist) * binCount));
-        const maxBin = Math.min(binCount - 1, Math.ceil((maxHz / nyquist) * binCount));
-        if (maxBin <= minBin) return 0;
-
-        let sum = 0;
-        let count = 0;
-        for (let i = minBin; i <= maxBin; i += 1) {
-            sum += analysisFreqData[i];
-            count += 1;
-        }
-        return count > 0 ? sum / count : 0;
-    }
-
-    function updateReactiveMetrics() {
-        if (!analysisAnalyser || !analysisFreqData || audioEl.paused) return { isBeat: false };
-
-        analysisAnalyser.getByteFrequencyData(analysisFreqData);
-
-        let flux = 0;
-        let total = 0;
-        for (let i = 0; i < analysisFreqData.length; i += 1) {
-            const value = analysisFreqData[i];
-            total += value;
-            const delta = value - analysisPrevFreqData[i];
-            if (delta > 0) flux += delta;
-            analysisPrevFreqData[i] = value;
-        }
-
-        const avgEnergy = total / analysisFreqData.length;
-        const bass = computeBandAverage(25, 170);
-        const lowMid = computeBandAverage(170, 550);
-        const high = computeBandAverage(2000, 8000);
-        const fluxNorm = flux / analysisFreqData.length;
-
-        engine.reactive.fluxAvg = engine.reactive.fluxAvg * 0.9 + fluxNorm * 0.1;
-        engine.reactive.energyAvg = engine.reactive.energyAvg * 0.92 + avgEnergy * 0.08;
-        engine.reactive.bassAvg = engine.reactive.bassAvg * 0.9 + bass * 0.1;
-
-        const weightedEnergy = bass * 0.58 + lowMid * 0.27 + high * 0.15;
-        const beatThreshold = (engine.reactive.energyAvg * (1.02 + engine.mdBeatSensitivity * 0.18)) + 8;
-        const fluxThreshold = (engine.reactive.fluxAvg * (1.03 + engine.mdBeatSensitivity * 0.22)) + 2;
-        const now = performance.now();
-        const canTrigger = (now - engine.reactive.lastBeatAt) > 120;
-        const isBeat = canTrigger && weightedEnergy > beatThreshold && fluxNorm > fluxThreshold;
-
-        if (isBeat) {
-            engine.reactive.lastBeatAt = now;
-        }
-
-        return {
-            isBeat,
-            now,
-            weightedEnergy,
-            bass,
-        };
-    }
-
-    function updateModeButtons() {
-        document.querySelectorAll('.mode-btn').forEach(btn => {
-            btn.classList.toggle('active', btn.dataset.mode === engine.mode);
-        });
-    }
-
-    function ensureModeVisualizer() {
-        if (!audioCtx) return;
-        if (engine.mode === 'spectrum') {
-            initSpectrum();
-        } else {
-            initMilkdrop();
-        }
-    }
-
-    // ══════════════════════════════════════════════
-    //  SPECTRUM MODE (audioMotion-analyzer)
-    // ══════════════════════════════════════════════
-
-    function initSpectrum() {
-        if (engine.audioMotion || !audioCtx) return;
-
-        const customGradients = {
-            sunset: { colorStops: ['#f12711', '#f5af19'] },
-            neon: { colorStops: ['#00f260', '#0575e6', '#a100ff'] },
-            cyberpunk: { colorStops: ['#ff006e', '#8338ec', '#3a86ff'] },
-        };
-
-        engine.audioMotion = new AudioMotionAnalyzer(engine.amContainer, {
-            source: sourceNode,
-            audioCtx,
-            start: false,
-            mode: 0,
-            gradient: 'orangered',
-            barSpace: 0.15,
-            ledBars: false,
-            lumiBars: false,
-            radial: false,
-            mirror: 0,
-            reflexRatio: 0.35,
-            reflexAlpha: 0.2,
-            reflexBright: 1,
-            showScaleX: false,
-            showScaleY: false,
-            showBgColor: true,
-            bgAlpha: 0.9,
-            overlay: true,
-            showPeaks: true,
-            smoothing: 0.7,
-            fftSize: 8192,
-            minFreq: 30,
-            maxFreq: 16000,
-            lineWidth: 2,
-            fillAlpha: 0.2,
-            splitLayout: false,
-            roundBars: true,
-        });
-
-        for (const [name, grad] of Object.entries(customGradients)) {
-            engine.audioMotion.registerGradient(name, {
-                bgColor: '#050510',
-                colorStops: grad.colorStops.map((color, idx, arr) => ({
-                    color,
-                    pos: idx / (arr.length - 1),
-                })),
-            });
-        }
-
-        updateSpectrumUI();
-    }
-
-    function setAudioMotionRunning(shouldRun) {
-        if (!engine.audioMotion) return;
-        try {
-            if (shouldRun) {
-                if (typeof engine.audioMotion.start === 'function') {
-                    engine.audioMotion.start();
-                } else if (typeof engine.audioMotion.toggleAnalyzer === 'function') {
-                    engine.audioMotion.toggleAnalyzer(true);
-                }
-            } else if (typeof engine.audioMotion.stop === 'function') {
-                engine.audioMotion.stop();
-            } else if (typeof engine.audioMotion.toggleAnalyzer === 'function') {
-                engine.audioMotion.toggleAnalyzer(false);
-            }
-        } catch (error) {
-            console.warn('Unable to update spectrum playback state:', error);
-        }
-    }
-
-    function applySpectrumPreset(preset) {
-        if (!engine.audioMotion || !preset) return;
-        const am = engine.audioMotion;
-        if (preset.mode !== undefined) am.mode = preset.mode;
-        if (preset.gradient) am.gradient = preset.gradient;
-        if (preset.barSpace !== undefined) am.barSpace = preset.barSpace;
-        if (preset.ledBars !== undefined) am.ledBars = preset.ledBars;
-        if (preset.lumiBars !== undefined) am.lumiBars = preset.lumiBars;
-        if (preset.radial !== undefined) am.radial = preset.radial;
-        if (preset.mirror !== undefined) am.mirror = preset.mirror;
-        if (preset.reflexRatio !== undefined) am.reflexRatio = preset.reflexRatio;
-        if (preset.lineWidth !== undefined) am.lineWidth = preset.lineWidth;
-        if (preset.fillAlpha !== undefined) am.fillAlpha = preset.fillAlpha;
-        if (preset.splitLayout !== undefined) am.splitLayout = preset.splitLayout;
-        updateSpectrumUI();
-    }
-
-    function updateSpectrumUI() {
-        if (!engine.audioMotion) return;
-        const am = engine.audioMotion;
-        const setValue = (id, value) => {
-            const el = document.getElementById(id);
-            if (el) el.value = value;
-        };
-        const setChecked = (id, value) => {
-            const el = document.getElementById(id);
-            if (el) el.checked = !!value;
-        };
-        const setText = (id, value) => {
-            const el = document.getElementById(id + 'Val');
-            if (el) el.textContent = value;
-        };
-
-        setValue('amGradient', am.gradient);
-        setChecked('amLedBars', am.ledBars);
-        setChecked('amLumiBars', am.lumiBars);
-        setChecked('amRadial', am.radial);
-        setValue('amMirror', am.mirror);
-        setChecked('amReflect', am.reflexRatio > 0);
-        setChecked('amSplitLayout', am.splitLayout);
-        setValue('amBarSpace', am.barSpace);
-        setText('amBarSpace', am.barSpace);
-        setValue('amLineWidth', am.lineWidth);
-        setText('amLineWidth', am.lineWidth);
-        setValue('amFillAlpha', am.fillAlpha);
-        setText('amFillAlpha', am.fillAlpha);
-
-        document.querySelectorAll('.spectrum-style-btn').forEach(btn => {
-            btn.classList.toggle('active', parseInt(btn.dataset.amMode, 10) === am.mode);
-        });
-    }
-
-    // ══════════════════════════════════════════════
-    //  MILKDROP MODE (butterchurn)
-    // ══════════════════════════════════════════════
-
-    function bindMilkdropCanvasRecovery() {
-        if (!engine.mdCanvas || engine.mdCanvasEventsBound) return;
-        engine.mdCanvasEventsBound = true;
-
-        engine.mdCanvas.addEventListener('webglcontextlost', event => {
-            event.preventDefault();
-            engine.mdContextLost = true;
-            stopMilkdropRender();
-            clearInterval(engine.mdCycleTimer);
-            showLyricsStatus('Visualizer context lost. Recovering...');
-            console.warn('Milkdrop WebGL context lost.');
-        });
-
-        engine.mdCanvas.addEventListener('webglcontextrestored', () => {
-            console.info('Milkdrop WebGL context restored.');
-            recoverMilkdropRenderer('context restored');
-        });
-    }
-
-    function findNextHealthyPresetIndex(startIndex = -1) {
-        if (!engine.mdPresetNames.length) return -1;
-
-        const length = engine.mdPresetNames.length;
-        for (let i = 1; i <= length; i += 1) {
-            const idx = ((startIndex + i) % length + length) % length;
-            const name = engine.mdPresetNames[idx];
-            if (!engine.mdBadPresetNames.has(name)) {
-                return idx;
-            }
-        }
-
-        return -1;
-    }
-
-    function recoverMilkdropRenderer(reason) {
-        if (engine.mdRecovering || !audioCtx || engine.mode !== 'milkdrop') return;
-
-        engine.mdRecovering = true;
-        stopMilkdropRender();
-        clearInterval(engine.mdCycleTimer);
-        engine.milkdrop = null;
-
-        window.setTimeout(() => {
-            try {
-                engine.mdContextLost = false;
-                initMilkdrop();
-                engine.mdRenderErrorStreak = 0;
-
-                if (!audioEl.paused && engine.milkdrop) {
-                    startMilkdropRender();
-                    resetCycleTimer();
-                }
-            } catch (error) {
-                console.error('Milkdrop recovery failed after ' + reason + ':', error);
-            } finally {
-                engine.mdRecovering = false;
-            }
-        }, 120);
-    }
-
-    function handleMilkdropRenderError(error) {
-        const now = performance.now();
-        if (now - engine.mdLastRenderErrorAt > 4500) {
-            engine.mdRenderErrorStreak = 0;
-        }
-        engine.mdLastRenderErrorAt = now;
-        engine.mdRenderErrorStreak += 1;
-
-        const activeName = engine.mdPresetNames[engine.mdCurrentIdx];
-        if (activeName) {
-            engine.mdBadPresetNames.add(activeName);
-        }
-
-        console.warn('Milkdrop render error #' + engine.mdRenderErrorStreak + (activeName ? ' on ' + activeName : ''), error);
-
-        if (engine.mdRenderErrorStreak >= 3) {
-            recoverMilkdropRenderer('repeated render errors');
-            return;
-        }
-
-        const fallbackIndex = findNextHealthyPresetIndex(engine.mdCurrentIdx);
-        if (fallbackIndex >= 0 && fallbackIndex !== engine.mdCurrentIdx) {
-            loadMilkdropPreset(fallbackIndex, 0.25, false);
-        }
-    }
-
-    function initMilkdrop() {
-        if (engine.milkdrop || !audioCtx || engine.mdContextLost) return;
-        if (typeof butterchurn === 'undefined') {
-            console.warn('butterchurn not loaded');
-            return;
-        }
-
-        const canvas = engine.mdCanvas;
-        if (!canvas) return;
-        bindMilkdropCanvasRecovery();
-
-        const dpr = window.devicePixelRatio || 1;
-        canvas.width = window.innerWidth * dpr;
-        canvas.height = window.innerHeight * dpr;
-
-        let createVis = null;
-        if (butterchurn.createVisualizer) {
-            createVis = butterchurn.createVisualizer.bind(butterchurn);
-        } else if (butterchurn.default && butterchurn.default.createVisualizer) {
-            createVis = butterchurn.default.createVisualizer.bind(butterchurn.default);
-        }
-        if (!createVis) {
-            console.error('butterchurn API not found. Keys:', Object.keys(butterchurn));
-            return;
-        }
-
-        try {
-            engine.milkdrop = createVis(audioCtx, canvas, {
-                width: canvas.width,
-                height: canvas.height,
-                pixelRatio: dpr,
-                textureRatio: 1,
-            });
-            engine.milkdrop.connectAudio(sourceNode);
-
-            const mergedPresets = {};
-            if (typeof butterchurnPresets !== 'undefined') {
-                mergePresetPack(mergedPresets, butterchurnPresets.default || butterchurnPresets);
-            }
-            if (typeof butterchurnPresetsExtra !== 'undefined') {
-                mergePresetPack(mergedPresets, butterchurnPresetsExtra, '[Extra] ');
-            }
-            if (typeof butterchurnPresetsExtra2 !== 'undefined') {
-                mergePresetPack(mergedPresets, butterchurnPresetsExtra2, '[Extra2] ');
-            }
-            if (typeof butterchurnPresetsMD1 !== 'undefined') {
-                mergePresetPack(mergedPresets, butterchurnPresetsMD1, '[MD1] ');
-            }
-
-            if (Object.keys(mergedPresets).length > 0) {
-                engine.mdPresets = mergedPresets;
-                engine.mdPresetNames = Object.keys(mergedPresets).sort((a, b) => a.localeCompare(b));
-                rebuildMilkdropCatalog();
-            }
-
-            if (engine.mdPresetNames.length > 0) {
-                buildMilkdropPresetList();
-                if (!engine.mdInitialPresetChosen) {
-                    const pool = getPresetPoolIndices();
-                    const fallbackPool = pool.length > 0 ? pool : engine.mdPresetNames.map((_, idx) => idx);
-                    const randomPos = Math.floor(Math.random() * fallbackPool.length);
-                    engine.mdCurrentIdx = fallbackPool[randomPos];
-                    engine.mdInitialPresetChosen = true;
-                }
-                loadMilkdropPreset(engine.mdCurrentIdx, 0);
-            }
-
-            loadThirdPartyInternetPresets();
-            console.log('Milkdrop initialized:', engine.mdPresetNames.length, 'presets');
-        } catch (error) {
-            console.error('Milkdrop init failed:', error);
-        }
-    }
-
-    function loadMilkdropPreset(index, blendTime, allowFallback = true) {
-        if (!engine.milkdrop || engine.mdPresetNames.length === 0) return;
-        const length = engine.mdPresetNames.length;
-        const safeIndex = ((index % length) + length) % length;
-        const name = engine.mdPresetNames[safeIndex];
-
-        if (engine.mdBadPresetNames.has(name)) {
-            if (allowFallback) {
-                const fallbackIndex = findNextHealthyPresetIndex(safeIndex);
-                if (fallbackIndex >= 0 && fallbackIndex !== safeIndex) {
-                    loadMilkdropPreset(fallbackIndex, blendTime, false);
-                }
-            }
-            return;
-        }
-
-        const preset = engine.mdPresets[name];
-        if (!preset) return;
-
-        try {
-            engine.milkdrop.loadPreset(preset, blendTime);
-            engine.mdCurrentIdx = safeIndex;
-        } catch (error) {
-            console.warn('Skipping unstable Milkdrop preset:', name, error);
-            engine.mdBadPresetNames.add(name);
-            if (allowFallback) {
-                const fallbackIndex = findNextHealthyPresetIndex(safeIndex);
-                if (fallbackIndex >= 0 && fallbackIndex !== safeIndex) {
-                    loadMilkdropPreset(fallbackIndex, Math.max(0.2, blendTime || 0), false);
-                }
-            }
-            return;
-        }
-
-        document.querySelectorAll('.md-preset-item').forEach(item => {
-            item.classList.toggle('active', parseInt(item.dataset.idx, 10) === safeIndex);
-        });
-        const activeItem = document.querySelector('.md-preset-item.active');
-        if (activeItem) {
-            activeItem.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        }
-
-        updateMilkdropStats();
-    }
-
-    function nextMilkdropPreset() {
-        const pool = getPresetPoolIndices();
-        if (!pool.length) return;
-        const pos = pool.indexOf(engine.mdCurrentIdx);
-        const nextPos = pos >= 0 ? (pos + 1) % pool.length : 0;
-        loadMilkdropPreset(pool[nextPos], engine.mdBlendTime);
-        resetCycleTimer();
-    }
-
-    function prevMilkdropPreset() {
-        const pool = getPresetPoolIndices();
-        if (!pool.length) return;
-        const pos = pool.indexOf(engine.mdCurrentIdx);
-        const prevPos = pos >= 0 ? (pos - 1 + pool.length) % pool.length : 0;
-        loadMilkdropPreset(pool[prevPos], engine.mdBlendTime);
-        resetCycleTimer();
-    }
-
-    function pickWeightedRandomPresetIndex() {
-        const pool = getPresetPoolIndices();
-        if (!pool.length) return -1;
-
-        const weightedEntries = pool
-            .filter(index => !engine.mdBadPresetNames.has(engine.mdPresetNames[index]))
-            .map(index => {
-            const catalogEntry = engine.mdCatalog.find(entry => entry.index === index);
-            const score = catalogEntry ? catalogEntry.score : 50;
-            const weight = Math.max(1, Math.pow((score + 12) / 20, 1.4));
-            return { index, weight };
-        });
-
-        if (!weightedEntries.length) return -1;
-
-        const totalWeight = weightedEntries.reduce((sum, entry) => sum + entry.weight, 0);
-        let roll = Math.random() * totalWeight;
-        for (let i = 0; i < weightedEntries.length; i += 1) {
-            roll -= weightedEntries[i].weight;
-            if (roll <= 0) return weightedEntries[i].index;
-        }
-
-        return weightedEntries[weightedEntries.length - 1].index;
-    }
-
-    function randomMilkdropPreset() {
-        if (!engine.mdPresetNames.length) return;
-        const index = pickWeightedRandomPresetIndex();
-        if (index < 0) return;
-        loadMilkdropPreset(index, engine.mdBlendTime);
-    }
-
-    function resetCycleTimer() {
-        clearInterval(engine.mdCycleTimer);
-        if (engine.mdAutoCycle && !audioEl.paused && engine.mode === 'milkdrop') {
-            engine.mdCycleTimer = setInterval(() => {
-                randomMilkdropPreset();
-            }, engine.mdCycleTime * 1000);
-        }
-    }
-
-    function stopMilkdropRender() {
-        if (engine.mdAnimFrame) {
-            cancelAnimationFrame(engine.mdAnimFrame);
-            engine.mdAnimFrame = null;
-        }
-    }
-
-    function renderMilkdrop() {
-        if (engine.mode !== 'milkdrop' || !engine.milkdrop || audioEl.paused || engine.mdContextLost || engine.mdRecovering) {
-            engine.mdAnimFrame = null;
-            return;
-        }
-
-        try {
-            const metrics = updateReactiveMetrics();
-            if (engine.mdBeatReactive && metrics.isBeat) {
-                const elapsed = metrics.now - engine.mdBeatLastSwitchAt;
-                const cooldown = engine.mdBeatSwitchCooldownMs * (1.25 - Math.min(engine.mdBeatSensitivity, 1.5) * 0.3);
-                if (elapsed >= cooldown) {
-                    const dynamicBlend = Math.max(0.3, engine.mdBlendTime * 0.72);
-                    const nextIndex = pickWeightedRandomPresetIndex();
-                    if (nextIndex >= 0) {
-                        loadMilkdropPreset(nextIndex, dynamicBlend);
-                        engine.mdBeatLastSwitchAt = metrics.now;
-                    }
-                }
-            }
-
-            engine.milkdrop.render();
-            engine.mdRenderErrorStreak = 0;
-        } catch (error) {
-            handleMilkdropRenderError(error);
-        } finally {
-            if (engine.mode === 'milkdrop' && engine.milkdrop && !audioEl.paused && !engine.mdContextLost && !engine.mdRecovering) {
-                engine.mdAnimFrame = requestAnimationFrame(renderMilkdrop);
-            } else {
-                engine.mdAnimFrame = null;
-            }
-        }
-    }
-
-    function startMilkdropRender() {
-        if (engine.mdAnimFrame || audioEl.paused || engine.mode !== 'milkdrop' || !engine.milkdrop || engine.mdContextLost || engine.mdRecovering) return;
-        engine.mdAnimFrame = requestAnimationFrame(renderMilkdrop);
-    }
-
-    function updateMilkdropStats() {
-        const stats = document.getElementById('mdPresetStats');
-        if (!stats) return;
-
-        const profile = getMilkdropProfile();
-        const shown = engine.mdVisiblePresetIndices.length;
-        const total = engine.mdPresetNames.length;
-        const profileLabel = (profile && profile.label) || 'All';
-        const modeLabel = engine.mdFavoritesOnly ? 'favorites only' : 'catalog';
-        stats.textContent = shown + ' of ' + total + ' presets • ' + profileLabel + ' • ' + modeLabel;
-    }
-
-    function buildMilkdropPresetList(filter = '') {
-        const list = document.getElementById('mdPresetList');
-        if (!list) return;
-
-        const profile = getMilkdropProfile();
-        const filterText = filter.toLowerCase();
-        engine.mdLastFilter = filterText;
-        list.innerHTML = '';
-        engine.mdVisiblePresetIndices = [];
-
-        engine.mdCatalog.forEach(entry => {
-            const name = entry.name;
-            if (profile && entry.score < profile.minScore) return;
-            if (engine.mdFavoritesOnly && !entry.isFavorite) return;
-            if (filterText && !name.toLowerCase().includes(filterText)) return;
-            if (engine.mdBadPresetNames.has(name)) return;
-
-            engine.mdVisiblePresetIndices.push(entry.index);
-
-            const item = document.createElement('div');
-            item.className = 'md-preset-item';
-            item.dataset.idx = String(entry.index);
-
-            const nameEl = document.createElement('span');
-            nameEl.className = 'md-preset-name';
-            nameEl.textContent = name;
-
-            const scoreEl = document.createElement('span');
-            scoreEl.className = 'md-preset-score';
-            scoreEl.textContent = String(entry.score);
-
-            item.appendChild(nameEl);
-            item.appendChild(scoreEl);
-
-            item.title = name + ' • score ' + entry.score;
-            if (entry.index === engine.mdCurrentIdx) item.classList.add('active');
-            list.appendChild(item);
-        });
-
-        updateMilkdropStats();
-    }
-
-    // ══════════════════════════════════════════════
-    //  MODE SWITCHING
-    // ══════════════════════════════════════════════
-
-    function setMode(mode) {
-        engine.mode = mode === 'spectrum' ? 'spectrum' : 'milkdrop';
-        engine.amContainer.classList.toggle('mode-active', engine.mode === 'spectrum');
-        engine.mdCanvas.style.display = engine.mode === 'milkdrop' ? 'block' : 'none';
-
-        const spectrumControls = document.getElementById('spectrumControls');
-        const milkdropControls = document.getElementById('milkdropControls');
-        if (spectrumControls) spectrumControls.style.display = engine.mode === 'spectrum' ? '' : 'none';
-        if (milkdropControls) milkdropControls.style.display = engine.mode === 'milkdrop' ? '' : 'none';
-
-        updateModeButtons();
-        ensureModeVisualizer();
-        syncVisualizerPlayback();
-    }
-
-    function syncVisualizerPlayback() {
-        const isPlaying = !audioEl.paused;
-
-        if (engine.mode === 'spectrum') {
-            stopMilkdropRender();
-            clearInterval(engine.mdCycleTimer);
-        }
-
-        setAudioMotionRunning(isPlaying && engine.mode === 'spectrum');
-
-        if (engine.mode === 'milkdrop') {
-            if (isPlaying) {
-                startMilkdropRender();
-                resetCycleTimer();
-            } else {
-                stopMilkdropRender();
-                clearInterval(engine.mdCycleTimer);
-            }
-        }
-    }
-
-    // ══════════════════════════════════════════════
-    //  PLAYBACK CONTROLS
-    // ══════════════════════════════════════════════
 
     function formatTime(value) {
         if (!Number.isFinite(value) || value < 0) return '0:00';
@@ -1024,42 +146,962 @@
         return minutes + ':' + (seconds < 10 ? '0' : '') + seconds;
     }
 
-    function getKnownDuration() {
-        const mediaDuration = Number(audioEl.duration);
-        if (Number.isFinite(mediaDuration) && mediaDuration > 0) {
-            return mediaDuration;
-        }
-        const trackDuration = Number(window.TRACK && window.TRACK.duration);
-        return Number.isFinite(trackDuration) && trackDuration > 0 ? trackDuration : 0;
+    function setIcon(button, name) {
+        const use = button && button.querySelector('use');
+        if (use) use.setAttribute('href', '#i-' + name);
     }
 
-    function syncDurationUI() {
-        const duration = getKnownDuration();
-        if (duration > 0) {
-            totalTimeEl.textContent = formatTime(duration);
-            seekBar.max = duration;
+    function showStatus(message, timeout = 2600) {
+        if (!el.status) return;
+        el.status.textContent = message;
+        el.status.classList.add('visible');
+        window.clearTimeout(showStatus.timer);
+        if (timeout > 0) {
+            showStatus.timer = window.setTimeout(() => el.status.classList.remove('visible'), timeout);
         }
     }
 
-    function syncVolumeUI() {
-        muteBtn.textContent = audioEl.volume > 0 ? '🔊' : '🔇';
+    function hideStatus() {
+        if (el.status) el.status.classList.remove('visible');
+    }
+
+    function setRangeFill(input) {
+        if (!input) return;
+        const min = parseFloat(input.min) || 0;
+        const max = parseFloat(input.max) || 1;
+        const value = parseFloat(input.value) || 0;
+        const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+        input.style.setProperty('--fill', clamp(pct, 0, 100) + '%');
+    }
+
+    // ── Audio graph ──────────────────────────────
+
+    const analyzer = window.AudioAnalyzer ? new window.AudioAnalyzer() : null;
+    if (analyzer) analyzer.sensitivity = settings.sensitivity;
+
+    const audio = { ctx: null, source: null, gain: null };
+
+    function ensureAudioGraph() {
+        if (audio.ctx) return audio.ctx;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audio.ctx = new Ctx();
+        audio.source = audio.ctx.createMediaElementSource(audioEl);
+        audio.gain = audio.ctx.createGain();
+        audio.source.connect(audio.gain);
+        audio.gain.connect(audio.ctx.destination);
+        // Volume is applied on the gain node so the visuals keep reacting at any volume.
+        audioEl.volume = 1;
+        applyVolume();
+        if (analyzer) analyzer.attach(audio.ctx, audio.source);
+        return audio.ctx;
+    }
+
+    async function resumeAudio(timeoutMs = 0) {
+        const ctx = ensureAudioGraph();
+        if (ctx.state === 'running') return true;
+        const resume = ctx.resume().then(() => true, () => false);
+        if (!timeoutMs) return resume;
+        const timeout = new Promise(resolve => window.setTimeout(() => resolve(false), timeoutMs));
+        await Promise.race([resume, timeout]);
+        return ctx.state === 'running';
+    }
+
+    function applyVolume() {
+        const level = settings.muted ? 0 : settings.volume;
+        if (audio.gain) {
+            audio.gain.gain.setTargetAtTime(level, audio.ctx.currentTime, 0.015);
+        } else {
+            audioEl.volume = level;
+        }
+        if (el.volumeSlider) {
+            el.volumeSlider.value = settings.muted ? 0 : settings.volume;
+            setRangeFill(el.volumeSlider);
+        }
+        setIcon(el.muteBtn, level > 0 ? 'volume' : 'mute');
+        if (el.muteBtn) el.muteBtn.title = level > 0 ? 'Mute (M)' : 'Unmute (M)';
+    }
+
+    function setVolume(value) {
+        settings.volume = clamp(value, 0, 1);
+        settings.muted = settings.volume === 0;
+        applyVolume();
+        saveSettings();
+    }
+
+    function toggleMute() {
+        if (settings.muted || settings.volume === 0) {
+            settings.muted = false;
+            if (settings.volume === 0) settings.volume = 0.6;
+        } else {
+            settings.muted = true;
+        }
+        applyVolume();
+        saveSettings();
+    }
+
+    // ── Engine state ─────────────────────────────
+
+    const engine = {
+        mode: 'cinematic',
+        renderer: null,
+        rendererFailed: false,
+        artPalette: null,
+        paletteCursor: 0,
+        hudTimer: 0,
+
+        // Milkdrop
+        milkdrop: null,
+        mdLoading: null,
+        mdPresets: {},
+        mdPresetNames: [],
+        mdCatalog: [],
+        mdCatalogByIndex: new Map(),
+        mdVisible: [],
+        mdCurrentIdx: -1,
+        mdBadPresetNames: new Set(),
+        mdCycleTimer: 0,
+        mdAnimFrame: 0,
+        mdLastFrame: 0,
+        mdLastSwitchAt: 0,
+        mdErrorStreak: 0,
+        mdLastErrorAt: 0,
+        mdContextLost: false,
+
+        // Spectrum
+        audioMotion: null,
+        amLoading: null,
+    };
+
+    // ══════════════════════════════════════════════
+    //  CINEMATIC MODE (MuViz WebGL engine)
+    // ══════════════════════════════════════════════
+
+    const LIB = window.MUVIZ_SCENE_LIBRARY || { scenes: [], palettes: [] };
+
+    function hexToRgb01(hex) {
+        const v = parseInt(String(hex).replace('#', ''), 16) || 0;
+        return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+    }
+
+    function setUiAccent(rgb01) {
+        if (!rgb01 || !el.page) return;
+        // Lift dark accents so UI text stays legible.
+        const max = Math.max(rgb01[0], rgb01[1], rgb01[2], 0.001);
+        const lift = max < 0.75 ? 0.75 / max : 1;
+        const rgb = rgb01.map(c => Math.round(clamp(c * lift, 0, 1) * 255));
+        el.page.style.setProperty('--viz-accent-rgb', rgb.join(', '));
+        el.page.style.setProperty('--viz-accent', 'rgb(' + rgb.join(', ') + ')');
+    }
+
+    function trackSeed() {
+        const id = Number(TRACK.id) || 0;
+        return Math.abs(Math.sin(id * 12.9898) * 43758.5453) % 1;
+    }
+
+    function resolvePaletteColors() {
+        const curated = LIB.palettes;
+        if (settings.palette === 'art' && engine.artPalette) return engine.artPalette;
+        if (settings.palette !== 'auto' && settings.palette !== 'art') {
+            const chosen = curated.find(p => p.id === settings.palette);
+            if (chosen) return chosen.colors.map(hexToRgb01);
+        }
+        // Auto: stay on-brand with the album art (alternating its two hue
+        // roles between scenes); curated palettes only when there is no art.
+        if (engine.artPalette) {
+            return engine.paletteCursor % 2 === 1 && engine.artPalette.alt
+                ? engine.artPalette.alt
+                : engine.artPalette;
+        }
+        const base = Math.floor(trackSeed() * curated.length);
+        const pick = curated[(base + engine.paletteCursor) % curated.length];
+        return pick.colors.map(hexToRgb01);
+    }
+
+    function applyPalette(immediate = false) {
+        const colors = resolvePaletteColors();
+        if (engine.renderer) engine.renderer.setPalette(colors, immediate);
+        setUiAccent(colors[2]);
+        updatePaletteUI();
+    }
+
+    function showSceneHud(name) {
+        if (!el.sceneHud) return;
+        el.sceneHud.textContent = name;
+        el.sceneHud.classList.add('show');
+        window.clearTimeout(engine.hudTimer);
+        engine.hudTimer = window.setTimeout(() => el.sceneHud.classList.remove('show'), 2400);
+    }
+
+    function handleSceneChange(index, def, userInitiated) {
+        if (!userInitiated && settings.palette === 'auto') {
+            engine.paletteCursor += 1;
+            applyPalette(false);
+        }
+        updateSceneUI(index);
+        if (def && engine.mode === 'cinematic') showSceneHud(def.name);
+    }
+
+    function handleFrame(features) {
+        if (lyrics.active && el.lyricsOverlay) {
+            el.lyricsOverlay.style.setProperty('--beat', features.beat.toFixed(3));
+        }
+    }
+
+    function initRenderer() {
+        if (engine.renderer || engine.rendererFailed) return engine.renderer;
+        if (!analyzer || !window.MuvizRenderer || !window.MuvizRenderer.isSupported()) {
+            engine.rendererFailed = true;
+            return null;
+        }
+        const renderer = new window.MuvizRenderer(el.muvizCanvas, analyzer, {
+            autoCycle: settings.autoCycle,
+            cycleSeconds: settings.cycleSeconds,
+            bloom: settings.bloom,
+            postFx: settings.postFx,
+            quality: settings.quality,
+        });
+        if (!renderer.ok) {
+            engine.rendererFailed = true;
+            return null;
+        }
+        renderer.isPlaying = () => !audioEl.paused && !audioEl.ended;
+        let userScenePick = false;
+        renderer.onSceneChange = (index, def) => handleSceneChange(index, def, userScenePick);
+        renderer.onFrame = handleFrame;
+        engine.renderer = renderer;
+        engine.setUserScene = (index) => {
+            userScenePick = true;
+            renderer.setScene(index);
+            userScenePick = false;
+        };
+
+        const count = renderer.sceneCount;
+        const initial = Number.isInteger(settings.scene) ? clamp(settings.scene, 0, count - 1) : 0;
+        userScenePick = true;
+        renderer.setScene(initial, true);
+        userScenePick = false;
+        applyPalette(true);
+        updateSceneUI(initial);
+        return renderer;
+    }
+
+    function loadAlbumArt() {
+        if (!TRACK.cover) return;
+        const image = new Image();
+        image.decoding = 'async';
+        image.onload = () => {
+            engine.artPalette = window.MuvizRenderer ? window.MuvizRenderer.paletteFromImage(image) : null;
+            if (engine.renderer) engine.renderer.setArt(image);
+            buildPaletteGrid();
+            applyPalette(false);
+        };
+        image.src = TRACK.cover;
+    }
+
+    function selectScene(index) {
+        if (!engine.renderer) return;
+        settings.scene = index;
+        saveSettings();
+        engine.setUserScene(index);
+    }
+
+    function stepScene(direction) {
+        if (!engine.renderer) return;
+        const count = engine.renderer.sceneCount;
+        selectScene(((engine.renderer.activeScene + direction) % count + count) % count);
+    }
+
+    function randomScene() {
+        if (!engine.renderer) return;
+        const count = engine.renderer.sceneCount;
+        let pick = Math.floor(Math.random() * (count - 1));
+        if (pick >= engine.renderer.activeScene) pick += 1;
+        selectScene(pick);
+    }
+
+    function buildSceneGrid() {
+        const grid = $('sceneGrid');
+        if (!grid) return;
+        grid.innerHTML = '';
+        LIB.scenes.forEach((scene, index) => {
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'scene-card';
+            card.dataset.scene = String(index);
+            card.title = scene.name + ' (' + (index + 1) + ')';
+            const glyph = document.createElement('span');
+            glyph.className = 'scene-glyph';
+            glyph.textContent = scene.icon;
+            const label = document.createElement('span');
+            label.textContent = scene.name;
+            card.append(glyph, label);
+            grid.appendChild(card);
+        });
+        grid.addEventListener('click', event => {
+            const card = event.target.closest('.scene-card');
+            if (card) selectScene(parseInt(card.dataset.scene, 10));
+        });
+    }
+
+    function updateSceneUI(index) {
+        document.querySelectorAll('.scene-card').forEach(card => {
+            card.classList.toggle('active', parseInt(card.dataset.scene, 10) === index);
+        });
+    }
+
+    function buildPaletteGrid() {
+        const grid = $('paletteGrid');
+        if (!grid) return;
+        const options = [{ id: 'auto', name: 'Auto', auto: true }];
+        if (engine.artPalette) {
+            options.push({ id: 'art', name: 'Album art', colors: engine.artPalette });
+        }
+        LIB.palettes.forEach(p => options.push({ id: p.id, name: p.name, colors: p.colors.map(hexToRgb01) }));
+
+        grid.innerHTML = '';
+        options.forEach(option => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'palette-chip';
+            chip.dataset.palette = option.id;
+            const swatch = document.createElement('span');
+            swatch.className = 'palette-swatch' + (option.auto ? ' auto' : '');
+            if (!option.auto) {
+                option.colors.slice(1).forEach(rgb => {
+                    const s = document.createElement('span');
+                    s.style.background = 'rgb(' + rgb.map(c => Math.round(c * 255)).join(',') + ')';
+                    swatch.appendChild(s);
+                });
+            }
+            const label = document.createElement('span');
+            label.textContent = option.name;
+            chip.append(swatch, label);
+            grid.appendChild(chip);
+        });
+        updatePaletteUI();
+    }
+
+    function updatePaletteUI() {
+        document.querySelectorAll('.palette-chip').forEach(chip => {
+            chip.classList.toggle('active', chip.dataset.palette === settings.palette);
+        });
+    }
+
+    // ══════════════════════════════════════════════
+    //  MILKDROP MODE (butterchurn)
+    // ══════════════════════════════════════════════
+
+    function asPresetMap(rawPack) {
+        if (!rawPack) return null;
+        if (typeof rawPack.getPresets === 'function') return rawPack.getPresets();
+        if (rawPack.default && typeof rawPack.default.getPresets === 'function') return rawPack.default.getPresets();
+        return typeof rawPack === 'object' ? rawPack : null;
+    }
+
+    function mergePresetPack(target, rawPack, prefix) {
+        const pack = asPresetMap(rawPack);
+        if (!pack) return;
+        Object.keys(pack).forEach(name => {
+            const finalName = prefix ? prefix + name : name;
+            if (!target[finalName]) target[finalName] = pack[name];
+        });
+    }
+
+    function getMilkdropProfile() {
+        return typeof window.getMilkdropQualityProfile === 'function'
+            ? window.getMilkdropQualityProfile(settings.mdQualityProfile)
+            : { id: 'all', label: 'All', minScore: 0 };
+    }
+
+    async function ensureMilkdrop() {
+        if (engine.milkdrop) return engine.milkdrop;
+        if (!audio.ctx) return null;
+        if (!engine.mdLoading) {
+            showStatus('Loading Milkdrop presets…', 0);
+            engine.mdLoading = loadScripts(MILKDROP_SCRIPTS).then(() => {
+                hideStatus();
+                return initMilkdrop();
+            }).catch(error => {
+                engine.mdLoading = null;
+                console.warn(error);
+                showStatus('Could not load Milkdrop. Check your connection.');
+                return null;
+            });
+        }
+        return engine.mdLoading;
+    }
+
+    function initMilkdrop() {
+        if (engine.milkdrop) return engine.milkdrop;
+        const lib = window.butterchurn && (window.butterchurn.createVisualizer ? window.butterchurn : window.butterchurn.default);
+        if (!lib || !audio.ctx) return null;
+
+        const canvas = el.mdCanvas;
+        sizeMilkdropCanvas();
+
+        if (!canvas.dataset.recoveryBound) {
+            canvas.dataset.recoveryBound = '1';
+            canvas.addEventListener('webglcontextlost', event => {
+                event.preventDefault();
+                engine.mdContextLost = true;
+                stopMilkdropRender();
+            });
+            canvas.addEventListener('webglcontextrestored', () => {
+                engine.mdContextLost = false;
+                engine.milkdrop = null;
+                engine.mdLoading = null;
+                if (engine.mode === 'milkdrop') ensureMilkdrop().then(syncVisualizerPlayback);
+            });
+        }
+
+        try {
+            engine.milkdrop = lib.createVisualizer(audio.ctx, canvas, {
+                width: canvas.width,
+                height: canvas.height,
+                pixelRatio: 1,
+                textureRatio: 1,
+            });
+            engine.milkdrop.connectAudio(audio.source);
+        } catch (error) {
+            console.error('Milkdrop init failed:', error);
+            engine.milkdrop = null;
+            return null;
+        }
+
+        const merged = {};
+        if (window.butterchurnPresets) mergePresetPack(merged, window.butterchurnPresets, '');
+        if (window.butterchurnPresetsExtra) mergePresetPack(merged, window.butterchurnPresetsExtra, '[Extra] ');
+        if (window.butterchurnPresetsExtra2) mergePresetPack(merged, window.butterchurnPresetsExtra2, '[Extra2] ');
+        if (window.butterchurnPresetsMD1) mergePresetPack(merged, window.butterchurnPresetsMD1, '[MD1] ');
+
+        engine.mdPresets = merged;
+        engine.mdPresetNames = Object.keys(merged).sort((a, b) => a.localeCompare(b));
+        engine.mdCatalog = typeof window.buildMilkdropCatalog === 'function'
+            ? window.buildMilkdropCatalog(engine.mdPresetNames)
+            : engine.mdPresetNames.map((name, index) => ({ name, index, score: 50, isFavorite: false }));
+        engine.mdCatalogByIndex = new Map(engine.mdCatalog.map(entry => [entry.index, entry]));
+
+        buildMilkdropPresetList();
+        const first = pickWeightedPreset(true);
+        if (first >= 0) loadMilkdropPreset(first, 0);
+        return engine.milkdrop;
+    }
+
+    // Butterchurn draws at canvas resolution; keep it within ~2 MP (CSS
+    // scales it up) so 4K / HiDPI screens don't multiply GPU memory and heat.
+    function sizeMilkdropCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        let w = window.innerWidth * dpr;
+        let h = window.innerHeight * dpr;
+        const scale = Math.min(1, Math.sqrt(2.0e6 / Math.max(1, w * h)));
+        w = Math.max(2, Math.round(w * scale));
+        h = Math.max(2, Math.round(h * scale));
+        el.mdCanvas.width = w;
+        el.mdCanvas.height = h;
+    }
+
+    function findHealthyPreset(start) {
+        const n = engine.mdPresetNames.length;
+        for (let i = 1; i <= n; i += 1) {
+            const idx = (((start + i) % n) + n) % n;
+            if (!engine.mdBadPresetNames.has(engine.mdPresetNames[idx])) return idx;
+        }
+        return -1;
+    }
+
+    function loadMilkdropPreset(index, blendTime) {
+        if (!engine.milkdrop || !engine.mdPresetNames.length) return;
+        const n = engine.mdPresetNames.length;
+        let safe = ((index % n) + n) % n;
+        if (engine.mdBadPresetNames.has(engine.mdPresetNames[safe])) safe = findHealthyPreset(safe);
+        if (safe < 0) return;
+        const name = engine.mdPresetNames[safe];
+        try {
+            engine.milkdrop.loadPreset(engine.mdPresets[name], blendTime);
+            engine.mdCurrentIdx = safe;
+            engine.mdLastSwitchAt = performance.now();
+        } catch (error) {
+            console.warn('Skipping unstable Milkdrop preset:', name, error);
+            engine.mdBadPresetNames.add(name);
+            const fallback = findHealthyPreset(safe);
+            if (fallback >= 0 && fallback !== safe) loadMilkdropPreset(fallback, 0.3);
+            return;
+        }
+
+        document.querySelectorAll('.md-preset-item').forEach(item => {
+            item.classList.toggle('active', parseInt(item.dataset.idx, 10) === safe);
+        });
+        const active = document.querySelector('.md-preset-item.active');
+        if (active && el.panel.classList.contains('open')) active.scrollIntoView({ block: 'nearest' });
+        if (engine.mode === 'milkdrop') showSceneHud(name.replace(/^\[[^\]]+\]\s*/, ''));
+    }
+
+    function presetPool() {
+        if (engine.mdVisible.length) return engine.mdVisible;
+        return engine.mdPresetNames.map((_, i) => i);
+    }
+
+    function pickWeightedPreset(preferFavorites) {
+        let pool = presetPool().filter(i => !engine.mdBadPresetNames.has(engine.mdPresetNames[i]) && i !== engine.mdCurrentIdx);
+        if (preferFavorites) {
+            const favorites = pool.filter(i => (engine.mdCatalogByIndex.get(i) || {}).isFavorite);
+            if (favorites.length) pool = favorites;
+        }
+        if (!pool.length) return -1;
+        const weighted = pool.map(index => {
+            const entry = engine.mdCatalogByIndex.get(index);
+            const score = entry ? entry.score : 50;
+            return { index, weight: Math.max(1, Math.pow((score + 12) / 20, 1.6)) };
+        });
+        const total = weighted.reduce((sum, item) => sum + item.weight, 0);
+        let roll = Math.random() * total;
+        for (const item of weighted) {
+            roll -= item.weight;
+            if (roll <= 0) return item.index;
+        }
+        return weighted[weighted.length - 1].index;
+    }
+
+    function stepMilkdrop(direction) {
+        const pool = presetPool();
+        if (!pool.length) return;
+        const pos = pool.indexOf(engine.mdCurrentIdx);
+        const next = pos >= 0 ? (pos + direction + pool.length) % pool.length : 0;
+        loadMilkdropPreset(pool[next], settings.mdBlendTime);
+        resetMilkdropCycle();
+    }
+
+    function randomMilkdrop() {
+        const index = pickWeightedPreset(false);
+        if (index >= 0) loadMilkdropPreset(index, settings.mdBlendTime);
+        resetMilkdropCycle();
+    }
+
+    function resetMilkdropCycle() {
+        window.clearInterval(engine.mdCycleTimer);
+        engine.mdCycleTimer = 0;
+        if (settings.mdAutoCycle && !audioEl.paused && engine.mode === 'milkdrop' && engine.milkdrop) {
+            engine.mdCycleTimer = window.setInterval(() => {
+                const index = pickWeightedPreset(false);
+                if (index >= 0) loadMilkdropPreset(index, settings.mdBlendTime);
+            }, settings.mdCycleTime * 1000);
+        }
+    }
+
+    function stopMilkdropRender() {
+        if (engine.mdAnimFrame) cancelAnimationFrame(engine.mdAnimFrame);
+        engine.mdAnimFrame = 0;
+    }
+
+    function renderMilkdrop(now) {
+        engine.mdAnimFrame = 0;
+        if (engine.mode !== 'milkdrop' || !engine.milkdrop || audioEl.paused || engine.mdContextLost) return;
+        const dt = engine.mdLastFrame ? (now - engine.mdLastFrame) / 1000 : 0.016;
+        engine.mdLastFrame = now;
+
+        try {
+            if (analyzer) {
+                const f = analyzer.update(dt, true);
+                handleFrame(f);
+                // Only switch on strong drops, never more than every ~8s.
+                if (settings.mdBeatReactive && f.isBeat && f.kick > 0.55 && now - engine.mdLastSwitchAt > 8000) {
+                    const index = pickWeightedPreset(false);
+                    if (index >= 0) loadMilkdropPreset(index, Math.max(0.6, settings.mdBlendTime * 0.5));
+                    resetMilkdropCycle();
+                }
+            }
+            engine.milkdrop.render();
+            engine.mdErrorStreak = 0;
+        } catch (error) {
+            if (now - engine.mdLastErrorAt > 4000) engine.mdErrorStreak = 0;
+            engine.mdLastErrorAt = now;
+            engine.mdErrorStreak += 1;
+            const name = engine.mdPresetNames[engine.mdCurrentIdx];
+            if (name) engine.mdBadPresetNames.add(name);
+            console.warn('Milkdrop render error', error);
+            const fallback = findHealthyPreset(engine.mdCurrentIdx);
+            if (fallback >= 0) loadMilkdropPreset(fallback, 0.3);
+            if (engine.mdErrorStreak > 4) return;
+        }
+        engine.mdAnimFrame = requestAnimationFrame(renderMilkdrop);
+    }
+
+    function startMilkdropRender() {
+        if (engine.mdAnimFrame || !engine.milkdrop || audioEl.paused) return;
+        engine.mdLastFrame = 0;
+        engine.mdAnimFrame = requestAnimationFrame(renderMilkdrop);
+    }
+
+    function buildMilkdropPresetList() {
+        const list = $('mdPresetList');
+        const stats = $('mdPresetStats');
+        if (!list) return;
+        const search = $('mdPresetSearch');
+        const filterText = (search ? search.value : '').trim().toLowerCase();
+        const profile = getMilkdropProfile();
+
+        engine.mdVisible = [];
+        const fragment = document.createDocumentFragment();
+        engine.mdCatalog.forEach(entry => {
+            if (entry.score < profile.minScore) return;
+            if (settings.mdFavoritesOnly && !entry.isFavorite) return;
+            if (filterText && !entry.name.toLowerCase().includes(filterText)) return;
+            if (engine.mdBadPresetNames.has(entry.name)) return;
+            engine.mdVisible.push(entry.index);
+
+            const item = document.createElement('div');
+            item.className = 'md-preset-item' + (entry.index === engine.mdCurrentIdx ? ' active' : '');
+            item.dataset.idx = String(entry.index);
+            item.title = entry.name;
+            const name = document.createElement('span');
+            name.className = 'md-preset-name';
+            name.textContent = entry.name;
+            const score = document.createElement('span');
+            score.className = 'md-preset-score';
+            score.textContent = entry.isFavorite ? '★' : String(entry.score);
+            item.append(name, score);
+            fragment.appendChild(item);
+        });
+        list.innerHTML = '';
+        list.appendChild(fragment);
+
+        if (stats) {
+            stats.textContent = engine.mdCatalog.length
+                ? engine.mdVisible.length + ' of ' + engine.mdCatalog.length + ' presets · ' + (profile.label || 'All')
+                : 'Presets load when Milkdrop starts playing.';
+        }
+    }
+
+    // ══════════════════════════════════════════════
+    //  SPECTRUM MODE (audioMotion-analyzer)
+    // ══════════════════════════════════════════════
+
+    async function ensureSpectrum() {
+        if (engine.audioMotion) return engine.audioMotion;
+        if (!audio.ctx) return null;
+        if (!engine.amLoading) {
+            engine.amLoading = loadScripts(SPECTRUM_SCRIPTS).then(initSpectrum).catch(error => {
+                engine.amLoading = null;
+                console.warn(error);
+                showStatus('Could not load the spectrum analyzer.');
+                return null;
+            });
+        }
+        return engine.amLoading;
+    }
+
+    function initSpectrum() {
+        if (engine.audioMotion) return engine.audioMotion;
+        if (typeof window.AudioMotionAnalyzer !== 'function' || !audio.ctx) return null;
+
+        const am = new window.AudioMotionAnalyzer(el.amContainer, {
+            source: audio.source,
+            audioCtx: audio.ctx,
+            connectSpeakers: false,
+            start: false,
+            mode: 2,
+            // Must be a built-in name: custom gradients are registered below,
+            // after construction.
+            gradient: 'classic',
+            barSpace: 0.25,
+            reflexRatio: 0.3,
+            reflexAlpha: 0.2,
+            reflexBright: 1,
+            showScaleX: false,
+            showScaleY: false,
+            showBgColor: true,
+            bgAlpha: 1,
+            overlay: false,
+            showPeaks: true,
+            smoothing: 0.7,
+            fftSize: 8192,
+            minFreq: 30,
+            maxFreq: 16000,
+            weightingFilter: 'D',
+            linearAmplitude: true,
+            linearBoost: 1.8,
+            roundBars: true,
+            lineWidth: 2,
+            fillAlpha: 0.3,
+        });
+
+        const gradients = {
+            sunset: ['#f12711', '#f5af19'],
+            neon: ['#00f260', '#0575e6', '#a100ff'],
+            cyberpunk: ['#ff006e', '#8338ec', '#3a86ff'],
+        };
+        Object.keys(gradients).forEach(name => {
+            const stops = gradients[name];
+            am.registerGradient(name, {
+                bgColor: '#050510',
+                colorStops: stops.map((color, i) => ({ color, pos: i / (stops.length - 1) })),
+            });
+        });
+        // The cinematic palettes double as spectrum gradients (body → light
+        // → highlight over their own ground colour).
+        const select = $('amGradient');
+        (LIB.palettes || []).forEach(palette => {
+            const [ground, body, light, highlight] = palette.colors;
+            am.registerGradient('pal-' + palette.id, {
+                bgColor: ground,
+                colorStops: [
+                    { color: highlight, pos: 0 },
+                    { color: light, pos: 0.35 },
+                    { color: body, pos: 1 },
+                ],
+            });
+            if (select && !select.querySelector('option[value="pal-' + palette.id + '"]')) {
+                const option = document.createElement('option');
+                option.value = 'pal-' + palette.id;
+                option.textContent = palette.name;
+                select.appendChild(option);
+            }
+        });
+        am.gradient = 'pal-ember';
+        engine.audioMotion = am;
+
+        const presets = window.SPECTRUM_PRESETS || [];
+        if (presets[settings.spectrumPreset]) applySpectrumPreset(presets[settings.spectrumPreset]);
+        markSpectrumPreset(settings.spectrumPreset);
+        updateSpectrumUI();
+        return am;
+    }
+
+    function applySpectrumPreset(preset) {
+        const am = engine.audioMotion;
+        if (!am || !preset) return;
+        ['mode', 'gradient', 'barSpace', 'ledBars', 'lumiBars', 'radial', 'mirror', 'reflexRatio', 'lineWidth', 'fillAlpha', 'splitLayout']
+            .forEach(key => {
+                if (preset[key] !== undefined) am[key] = preset[key];
+            });
+        updateSpectrumUI();
+    }
+
+    function markSpectrumPreset(index) {
+        document.querySelectorAll('#spectrumPresetGrid .preset-card').forEach(card => {
+            card.classList.toggle('active', parseInt(card.dataset.spIdx, 10) === index);
+        });
+    }
+
+    function updateSpectrumUI() {
+        const am = engine.audioMotion;
+        if (!am) return;
+        const setValue = (id, value) => { const e = $(id); if (e) e.value = value; };
+        const setChecked = (id, value) => { const e = $(id); if (e) e.checked = !!value; };
+        const setText = (id, value) => { const e = $(id + 'Val'); if (e) e.textContent = value; };
+        setValue('amGradient', am.gradient);
+        setChecked('amLedBars', am.ledBars);
+        setChecked('amLumiBars', am.lumiBars);
+        setChecked('amRadial', am.radial);
+        setValue('amMirror', am.mirror);
+        setChecked('amReflect', am.reflexRatio > 0);
+        setChecked('amSplitLayout', am.splitLayout);
+        setValue('amBarSpace', am.barSpace);
+        setText('amBarSpace', Number(am.barSpace).toFixed(2));
+        setValue('amLineWidth', am.lineWidth);
+        setText('amLineWidth', am.lineWidth);
+        setValue('amFillAlpha', am.fillAlpha);
+        setText('amFillAlpha', am.fillAlpha);
+        document.querySelectorAll('.spectrum-style-btn').forEach(btn => {
+            btn.classList.toggle('active', parseInt(btn.dataset.amMode, 10) === am.mode);
+        });
+    }
+
+    function setAudioMotionRunning(run) {
+        const am = engine.audioMotion;
+        if (!am) return;
+        try {
+            if (run) am.start(); else am.stop();
+        } catch (error) {
+            console.warn('Spectrum state change failed:', error);
+        }
+    }
+
+    // ══════════════════════════════════════════════
+    //  MODE SWITCHING
+    // ══════════════════════════════════════════════
+
+    function setMode(mode, persist = true) {
+        let next = MODES.includes(mode) ? mode : 'cinematic';
+        if (next === 'cinematic' && !initRenderer()) {
+            next = 'milkdrop';
+            showStatus('WebGL2 unavailable — using Milkdrop mode');
+        }
+        engine.mode = next;
+        if (persist) {
+            settings.mode = next;
+            saveSettings();
+        }
+
+        el.muvizCanvas.classList.toggle('active', next === 'cinematic');
+        el.mdCanvas.classList.toggle('active', next === 'milkdrop');
+        el.amContainer.classList.toggle('active', next === 'spectrum');
+
+        $('cinematicControls').hidden = next !== 'cinematic';
+        $('milkdropControls').hidden = next !== 'milkdrop';
+        $('spectrumControls').hidden = next !== 'spectrum';
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            const active = btn.dataset.mode === next;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        if (el.sceneBtn) el.sceneBtn.title = next === 'cinematic' ? 'Next visual (N)' : 'Next preset (N)';
+
+        if (next === 'cinematic') {
+            engine.renderer.start();
+        } else if (engine.renderer) {
+            engine.renderer.stop();
+        }
+
+        prepareModeEngine().then(syncVisualizerPlayback);
+        syncVisualizerPlayback();
+    }
+
+    // Milkdrop and Spectrum need a live AudioContext, which needs a user gesture.
+    async function prepareModeEngine() {
+        if (!audio.ctx) return;
+        if (engine.mode === 'milkdrop') await ensureMilkdrop();
+        if (engine.mode === 'spectrum') await ensureSpectrum();
+    }
+
+    function syncVisualizerPlayback() {
+        const playing = !audioEl.paused && !audioEl.ended;
+        setAudioMotionRunning(playing && engine.mode === 'spectrum');
+        if (engine.mode === 'milkdrop' && playing) {
+            startMilkdropRender();
+            if (!engine.mdCycleTimer) resetMilkdropCycle();
+        } else {
+            stopMilkdropRender();
+            window.clearInterval(engine.mdCycleTimer);
+            engine.mdCycleTimer = 0;
+        }
+    }
+
+    function nextVisual() {
+        if (engine.mode === 'cinematic') stepScene(1);
+        else if (engine.mode === 'milkdrop') stepMilkdrop(1);
+        else {
+            const presets = window.SPECTRUM_PRESETS || [];
+            if (!presets.length) return;
+            settings.spectrumPreset = (settings.spectrumPreset + 1) % presets.length;
+            applySpectrumPreset(presets[settings.spectrumPreset]);
+            markSpectrumPreset(settings.spectrumPreset);
+            showSceneHud(presets[settings.spectrumPreset].name);
+            saveSettings();
+        }
+    }
+
+    // ══════════════════════════════════════════════
+    //  PLAYBACK
+    // ══════════════════════════════════════════════
+
+    let splashOpen = true;
+
+    function hideSplash() {
+        if (!splashOpen) return;
+        splashOpen = false;
+        el.splash.classList.add('hidden');
+        el.page.classList.remove('splash-open');
+        showControls();
+    }
+
+    async function startPlayback() {
+        await resumeAudio();
+        await prepareModeEngine();
+        await audioEl.play();
     }
 
     async function togglePlayback() {
-        if (!startupReady) {
-            showLyricsStatus('Preparing track. Please wait...');
-            return;
-        }
-        try {
-            await primeAudioPipeline();
-            if (!audioEl.paused) {
-                audioEl.pause();
-            } else {
-                await audioEl.play();
+        if (audioEl.paused || audioEl.ended) {
+            try {
+                await startPlayback();
+                hideSplash();
+            } catch (error) {
+                console.error('Playback failed:', error);
+                const blocked = error && error.name === 'NotAllowedError';
+                showStatus(blocked ? 'Click play to start audio' : 'This audio could not be played');
             }
-        } catch (error) {
-            console.error('Playback failed:', error);
+        } else {
+            audioEl.pause();
         }
+    }
+
+    function getKnownDuration() {
+        const media = Number(audioEl.duration);
+        if (Number.isFinite(media) && media > 0) return media;
+        const meta = Number(TRACK.duration);
+        return Number.isFinite(meta) && meta > 0 ? meta : 0;
+    }
+
+    let scrubbing = false;
+
+    function syncTimeUI() {
+        const duration = getKnownDuration();
+        if (duration > 0) {
+            el.totalTime.textContent = formatTime(duration);
+            el.seekBar.max = duration;
+        }
+        if (!scrubbing) {
+            el.currentTime.textContent = formatTime(audioEl.currentTime);
+            el.seekBar.value = audioEl.currentTime || 0;
+        }
+        setRangeFill(el.seekBar);
+    }
+
+    function updatePlayButton() {
+        const playing = !audioEl.paused && !audioEl.ended;
+        setIcon(el.playBtn, playing ? 'pause' : 'play');
+        el.playBtn.dataset.state = playing ? 'playing' : 'paused';
+        el.playBtn.title = playing ? 'Pause (Space)' : 'Play (Space)';
+        el.playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+        if ('mediaSession' in navigator) {
+            navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+        }
+    }
+
+    function seekBy(delta) {
+        const duration = getKnownDuration();
+        const target = clamp((audioEl.currentTime || 0) + delta, 0, duration || Infinity);
+        audioEl.currentTime = target;
+        syncTimeUI();
+    }
+
+    // ══════════════════════════════════════════════
+    //  QUEUE
+    // ══════════════════════════════════════════════
+
+    const queue = { tracks: [], index: -1, active: false };
+
+    function initQueue() {
+        const stored = readJSON(window.sessionStorage, QUEUE_STORAGE_KEY, {});
+        const tracks = Array.isArray(stored.tracks) ? stored.tracks : [];
+        const index = tracks.findIndex(track => Number(track.id) === Number(TRACK.id));
+        queue.tracks = tracks;
+        queue.index = index;
+        queue.active = index >= 0 && tracks.length > 1;
+    }
+
+    function updateQueueUI() {
+        const label = queue.active ? (queue.index + 1) + ' of ' + queue.tracks.length : '';
+        if (el.queueStatus) el.queueStatus.textContent = label;
+        if (el.splashQueue) el.splashQueue.textContent = label ? 'Queue · track ' + label : '';
+        const canPrev = queue.active && queue.index > 0;
+        const canNext = queue.active && queue.index < queue.tracks.length - 1;
+        el.prevTrackBtn.disabled = !canPrev;
+        el.nextTrackBtn.disabled = !canNext;
+    }
+
+    function navigateQueue(offset) {
+        if (!queue.active) return false;
+        const target = queue.tracks[queue.index + offset];
+        if (!target || Number(target.id) === Number(TRACK.id)) return false;
+        try {
+            if (!audioEl.paused || audioEl.ended) window.sessionStorage.setItem(AUTOPLAY_KEY, String(target.id));
+        } catch (_) {
+            // Ignore storage failures; the next track will simply wait for a click.
+        }
+        window.location.href = '/play/' + target.id + '/';
+        return true;
     }
 
     // ══════════════════════════════════════════════
@@ -1068,271 +1110,268 @@
 
     const lyrics = {
         active: false,
-        fetched: false,
+        loaded: false,
+        loading: null,
         available: null,
-        availabilityChecked: false,
-        synced: false,
         renderer: null,
-        rafId: null,
-        lastMediaTime: Number.NaN,
-        lastPerfNow: Number.NaN,
+        rafId: 0,
     };
 
-    if (window.OpenKaraokeLyricsDisplay && lyricsDisplay) {
-        lyrics.renderer = new window.OpenKaraokeLyricsDisplay(lyricsDisplay);
-    }
-
-    function setCachedLyricsAvailability(trackId, available) {
-        const cache = safeReadJSON(LYRICS_STATUS_STORAGE_KEY, {});
-        cache[String(trackId)] = !!available;
-        safeWriteJSON(LYRICS_STATUS_STORAGE_KEY, cache);
-    }
-
-    function getCachedLyricsAvailability(trackId) {
-        const cache = safeReadJSON(LYRICS_STATUS_STORAGE_KEY, {});
-        const value = cache[String(trackId)];
-        return typeof value === 'boolean' ? value : null;
-    }
-
-    function applyLyricsAvailability(available) {
-        const isAvailable = !!available;
-        lyrics.available = isAvailable;
-        lyrics.availabilityChecked = true;
-
-        if (lyricsBtn) {
-            lyricsBtn.disabled = !isAvailable;
-            lyricsBtn.classList.toggle('disabled', !isAvailable);
-            lyricsBtn.title = isAvailable ? 'Lyrics' : 'Lyrics unavailable for this track';
+    try {
+        if (window.OpenKaraokeLyricsDisplay && el.lyricsDisplay) {
+            lyrics.renderer = new window.OpenKaraokeLyricsDisplay(el.lyricsDisplay);
         }
-
-        if (!isAvailable) {
-            lyrics.active = false;
-            lyrics.fetched = false;
-            if (lyricsOverlay) lyricsOverlay.classList.remove('active');
-            if (lyricsBtn) lyricsBtn.classList.remove('active');
-            stopLyricsSync();
-        }
+    } catch (error) {
+        console.warn('Lyrics renderer unavailable:', error);
     }
 
-    async function primeLyricsAvailability() {
-        const trackId = window.TRACK && window.TRACK.id;
-        if (!trackId) return;
+    function cacheLyricsAvailability(available) {
+        const cache = readJSON(window.sessionStorage, LYRICS_STATUS_STORAGE_KEY, {});
+        cache[String(TRACK.id)] = !!available;
+        writeJSON(window.sessionStorage, LYRICS_STATUS_STORAGE_KEY, cache);
+    }
 
-        const cached = getCachedLyricsAvailability(trackId);
-        if (cached === true) {
-            applyLyricsAvailability(true);
+    function setLyricsButton(state) {
+        if (!el.lyricsBtn) return;
+        const available = state === 'ready';
+        el.lyricsBtn.disabled = state === 'missing';
+        el.lyricsBtn.classList.toggle('active', available && lyrics.active);
+        el.lyricsBtn.title = {
+            loading: 'Looking for lyrics…',
+            ready: lyrics.active ? 'Hide lyrics (L)' : 'Show lyrics (L)',
+            missing: 'No synced lyrics found for this track',
+        }[state] || 'Lyrics (L)';
+    }
+
+    function loadLyrics() {
+        if (lyrics.loading) return lyrics.loading;
+        if (!lyrics.renderer || !TRACK.lyricsUrl) {
+            lyrics.available = false;
+            setLyricsButton('missing');
+            return Promise.resolve(false);
+        }
+        setLyricsButton('loading');
+        lyrics.loading = fetch(TRACK.lyricsUrl, { headers: { Accept: 'text/plain' } })
+            .then(response => (response.ok ? response.text() : ''))
+            .then(text => {
+                const lrc = (text || '').trim();
+                if (!lrc) throw new Error('empty');
+                lyrics.renderer.loadSyncedLRC(lrc);
+                lyrics.loaded = true;
+                lyrics.available = true;
+                cacheLyricsAvailability(true);
+                setLyricsButton('ready');
+                if (settings.lyricsOn) setLyricsActive(true, false);
+                return true;
+            })
+            .catch(() => {
+                lyrics.available = false;
+                cacheLyricsAvailability(false);
+                setLyricsButton('missing');
+                return false;
+            });
+        return lyrics.loading;
+    }
+
+    function lyricsTick() {
+        if (!lyrics.active) {
+            lyrics.rafId = 0;
             return;
         }
+        if (lyrics.loaded) lyrics.renderer.update(audioEl.currentTime || 0);
+        lyrics.rafId = requestAnimationFrame(lyricsTick);
+    }
 
-        if (cached === false) {
-            applyLyricsAvailability(false);
-            // Revalidate cached misses in case a prior client-side error wrote a stale false.
+    function setLyricsActive(active, persist = true) {
+        lyrics.active = !!active && lyrics.available === true;
+        el.lyricsOverlay.classList.toggle('active', lyrics.active);
+        setLyricsButton(lyrics.available === false ? 'missing' : (lyrics.loaded ? 'ready' : 'loading'));
+        if (persist) {
+            settings.lyricsOn = !!active;
+            saveSettings();
         }
-
-        try {
-            const response = await fetch('/api/lyrics/' + trackId + '/', {
-                headers: {
-                    Accept: 'application/json',
-                },
-            });
-
-            const available = response.ok ? !!(await response.json()).available : false;
-            setCachedLyricsAvailability(trackId, available);
-            applyLyricsAvailability(available);
-        } catch (_) {
-            setCachedLyricsAvailability(trackId, false);
-            applyLyricsAvailability(false);
+        if (lyrics.active && !lyrics.rafId) {
+            lyrics.renderer.update(audioEl.currentTime || 0);
+            lyrics.rafId = requestAnimationFrame(lyricsTick);
         }
     }
 
-    function showLyricsStatus(message, timeout = 2400) {
-        if (!lyricsStatus) return;
-        lyricsStatus.textContent = message;
-        lyricsStatus.classList.add('visible');
-        if (timeout > 0) {
-            window.clearTimeout(showLyricsStatus.timerId);
-            showLyricsStatus.timerId = window.setTimeout(() => {
-                lyricsStatus.classList.remove('visible');
-            }, timeout);
-        }
-    }
-
-    function resetLyricsClock() {
-        lyrics.lastMediaTime = Number.NaN;
-        lyrics.lastPerfNow = Number.NaN;
-    }
-
-    function getPreciseLyricsTime() {
-        const mediaTime = Number(audioEl.currentTime);
-        if (!Number.isFinite(mediaTime)) return 0;
-        return Math.max(0, mediaTime);
-    }
-
-    function syncLyricsToNow() {
-        if (!lyrics.active || !lyrics.available || !lyrics.renderer) return;
-        lyrics.renderer.update(getPreciseLyricsTime());
-    }
-
-    async function fetchLyrics() {
-        if (lyrics.fetched || !window.TRACK || !window.TRACK.lyricsUrl) return;
+    async function toggleLyrics() {
         if (lyrics.available === false) {
-            showLyricsStatus('Lyrics are not available for this track');
+            showStatus('No synced lyrics found for this track');
             return;
         }
-        lyrics.fetched = true;
-
-        if (!lyrics.renderer) {
-            lyrics.fetched = false;
-            lyrics.available = false;
-            showLyricsStatus('Lyrics renderer unavailable');
-            return;
-        }
-
-        try {
-            showLyricsStatus('Fetching lyrics...', 0);
-            const response = await fetch(window.TRACK.lyricsUrl, {
-                headers: {
-                    Accept: 'text/plain',
-                },
-            });
-
-            if (!response.ok) {
-                throw new Error('lyrics-not-found');
-            }
-
-            const lrcText = (await response.text()).trim();
-            if (!lrcText) {
-                throw new Error('lyrics-empty');
-            }
-
-            lyrics.renderer.loadSyncedLRC(lrcText);
-            resetLyricsClock();
-            lyrics.synced = true;
-            lyrics.available = true;
-            lyrics.availabilityChecked = true;
-            setCachedLyricsAvailability(window.TRACK.id, true);
-            applyLyricsAvailability(true);
-            showLyricsStatus('Synced lyrics loaded');
-        } catch (error) {
-            lyrics.fetched = false;
-            lyrics.available = false;
-            lyrics.availabilityChecked = true;
-            setCachedLyricsAvailability(window.TRACK.id, false);
-            applyLyricsAvailability(false);
-            showLyricsStatus('No lyrics found for this track');
-        }
-    }
-
-    function startLyricsSync() {
-        if (lyrics.rafId || !lyrics.renderer) return;
-
-        const tick = () => {
-            if (!lyrics.active) {
-                lyrics.rafId = null;
+        if (!lyrics.loaded) {
+            showStatus('Loading lyrics…', 0);
+            const ok = await loadLyrics();
+            hideStatus();
+            if (!ok) {
+                showStatus('No synced lyrics found for this track');
                 return;
             }
+        }
+        setLyricsActive(!lyrics.active);
+    }
 
-            if (lyrics.available) {
-                lyrics.renderer.update(getPreciseLyricsTime());
+    // ══════════════════════════════════════════════
+    //  CHROME (controls visibility, panel, fullscreen)
+    // ══════════════════════════════════════════════
+
+    let hideTimer = 0;
+    let pointerOverChrome = false;
+    let barHidden = false;
+
+    function panelOpen() {
+        return el.panel.classList.contains('open');
+    }
+
+    function showControls() {
+        el.page.classList.add('controls-visible');
+        window.clearTimeout(hideTimer);
+        hideTimer = window.setTimeout(() => {
+            if (!audioEl.paused && !pointerOverChrome && !panelOpen() && !splashOpen) {
+                el.page.classList.remove('controls-visible');
             }
-
-            lyrics.rafId = window.requestAnimationFrame(tick);
-        };
-
-        lyrics.rafId = window.requestAnimationFrame(tick);
+        }, 2800);
     }
 
-    function stopLyricsSync() {
-        if (!lyrics.rafId) return;
-        window.cancelAnimationFrame(lyrics.rafId);
-        lyrics.rafId = null;
+    function setBarHidden(hidden) {
+        barHidden = !!hidden;
+        el.bottomBar.classList.toggle('hidden-bar', barHidden);
+        el.showBarBtn.hidden = !barHidden;
+        el.showBarBtn.classList.toggle('visible', barHidden);
     }
 
-    function toggleLyrics() {
-        if (!lyricsOverlay || !lyricsBtn || !lyricsDisplay) return;
-        if (!startupReady) {
-            showLyricsStatus('Preparing track. Please wait...');
-            return;
-        }
-        if (lyricsBtn.disabled) {
-            showLyricsStatus('Lyrics are not available for this track');
-            return;
-        }
-        lyrics.active = !lyrics.active;
-        lyricsOverlay.classList.toggle('active', lyrics.active);
-        lyricsBtn.classList.toggle('active', lyrics.active);
+    function setPanelOpen(open) {
+        el.panel.classList.toggle('open', open);
+        el.panelToggle.classList.toggle('active', open);
+        if (open) showControls();
+    }
 
-        if (lyrics.active) {
-            resetLyricsClock();
-            fetchLyrics();
-            startLyricsSync();
-            syncLyricsToNow();
+    function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+            (el.page.requestFullscreen ? el.page.requestFullscreen() : Promise.reject()).catch(() => {});
         } else {
-            stopLyricsSync();
+            document.exitFullscreen().catch(() => {});
         }
     }
 
     // ══════════════════════════════════════════════
-    //  UI BINDINGS
+    //  BINDINGS
     // ══════════════════════════════════════════════
 
-    function bindSelect(id, callback) {
-        const el = document.getElementById(id);
-        if (el) {
-            el.addEventListener('change', () => callback(el.value));
-        }
+    function bindSlider(id, format, onInput) {
+        const input = $(id);
+        const label = $(id + 'Val');
+        if (!input) return;
+        const render = () => { if (label) label.textContent = format(parseFloat(input.value)); };
+        render();
+        input.addEventListener('input', () => {
+            render();
+            onInput(parseFloat(input.value));
+        });
     }
 
-    function bindToggle(id, callback) {
-        const el = document.getElementById(id);
-        if (el) {
-            el.addEventListener('change', () => callback(el.checked));
-        }
+    function bindToggle(id, onChange) {
+        const input = $(id);
+        if (input) input.addEventListener('change', () => onChange(input.checked));
     }
 
-    function bindSlider(id, callback) {
-        const el = document.getElementById(id);
-        const valueEl = document.getElementById(id + 'Val');
-        if (el) {
-            el.addEventListener('input', () => {
-                if (valueEl) valueEl.textContent = el.value;
-                callback(el.value);
+    function bindSelect(id, onChange) {
+        const input = $(id);
+        if (input) input.addEventListener('change', () => onChange(input.value));
+    }
+
+    function applyCinematicOptions() {
+        if (engine.renderer) {
+            engine.renderer.setOptions({
+                autoCycle: settings.autoCycle,
+                cycleSeconds: settings.cycleSeconds,
+                bloom: settings.bloom,
+                postFx: settings.postFx,
+                quality: settings.quality,
             });
         }
+        if (analyzer) analyzer.sensitivity = settings.sensitivity;
+        saveSettings();
     }
 
-    function bindControls() {
+    function bindPanel() {
         document.querySelectorAll('.mode-btn').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                try {
-                    await primeAudioPipeline();
-                } catch (_) {
-                    // The user can still switch UI state before playback starts.
-                }
-                setMode(btn.dataset.mode);
-            });
+            btn.addEventListener('click', () => setMode(btn.dataset.mode));
         });
 
-        const panel = document.getElementById('controlPanel');
-        const panelToggle = document.getElementById('panelToggle');
-        const panelClose = document.getElementById('panelClose');
-        let panelOpen = false;
+        // Cinematic
+        buildSceneGrid();
+        buildPaletteGrid();
+        $('paletteGrid').addEventListener('click', event => {
+            const chip = event.target.closest('.palette-chip');
+            if (!chip) return;
+            settings.palette = chip.dataset.palette;
+            saveSettings();
+            applyPalette(false);
+        });
 
-        if (panelToggle && panel) {
-            panelToggle.addEventListener('click', () => {
-                panelOpen = !panelOpen;
-                panel.classList.toggle('open', panelOpen);
-                panelToggle.classList.toggle('active', panelOpen);
-            });
-        }
-        if (panelClose && panelToggle && panel) {
-            panelClose.addEventListener('click', () => {
-                panelOpen = false;
-                panel.classList.remove('open');
-                panelToggle.classList.remove('active');
-            });
-        }
+        $('cxAutoCycle').checked = settings.autoCycle;
+        $('cxCycle').value = settings.cycleSeconds;
+        $('cxSensitivity').value = settings.sensitivity;
+        $('cxBloom').value = settings.bloom;
+        $('cxPostFx').checked = settings.postFx;
+        $('cxQuality').value = settings.quality;
 
+        bindToggle('cxAutoCycle', value => { settings.autoCycle = value; applyCinematicOptions(); });
+        bindSlider('cxCycle', v => v + 's', value => { settings.cycleSeconds = value; applyCinematicOptions(); });
+        bindSlider('cxSensitivity', v => v.toFixed(2), value => { settings.sensitivity = value; applyCinematicOptions(); });
+        bindSlider('cxBloom', v => v.toFixed(2), value => { settings.bloom = value; applyCinematicOptions(); });
+        bindToggle('cxPostFx', value => { settings.postFx = value; applyCinematicOptions(); });
+        bindSelect('cxQuality', value => { settings.quality = value; applyCinematicOptions(); });
+
+        // Milkdrop
+        const search = $('mdPresetSearch');
+        let searchTimer = 0;
+        search.addEventListener('input', () => {
+            window.clearTimeout(searchTimer);
+            searchTimer = window.setTimeout(buildMilkdropPresetList, 120);
+        });
+        $('mdQualityProfile').value = settings.mdQualityProfile;
+        $('mdFavoritesOnly').checked = settings.mdFavoritesOnly;
+        $('mdAutoCycle').checked = settings.mdAutoCycle;
+        $('mdCycleTime').value = settings.mdCycleTime;
+        $('mdBlendTime').value = settings.mdBlendTime;
+        $('mdBeatReactive').checked = settings.mdBeatReactive;
+
+        bindSelect('mdQualityProfile', value => { settings.mdQualityProfile = value; saveSettings(); buildMilkdropPresetList(); });
+        bindToggle('mdFavoritesOnly', value => { settings.mdFavoritesOnly = value; saveSettings(); buildMilkdropPresetList(); });
+        bindToggle('mdAutoCycle', value => { settings.mdAutoCycle = value; saveSettings(); resetMilkdropCycle(); });
+        bindToggle('mdBeatReactive', value => { settings.mdBeatReactive = value; saveSettings(); });
+        bindSlider('mdCycleTime', v => v + 's', value => { settings.mdCycleTime = value; saveSettings(); resetMilkdropCycle(); });
+        bindSlider('mdBlendTime', v => v.toFixed(1) + 's', value => { settings.mdBlendTime = value; saveSettings(); });
+        $('mdPresetList').addEventListener('click', event => {
+            const item = event.target.closest('.md-preset-item');
+            if (!item) return;
+            loadMilkdropPreset(parseInt(item.dataset.idx, 10), settings.mdBlendTime);
+            resetMilkdropCycle();
+        });
+        buildMilkdropPresetList();
+
+        // Spectrum
+        const presetGrid = $('spectrumPresetGrid');
+        (window.SPECTRUM_PRESETS || []).forEach((preset, index) => {
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'preset-card';
+            card.dataset.spIdx = String(index);
+            card.textContent = preset.name;
+            presetGrid.appendChild(card);
+        });
+        presetGrid.addEventListener('click', event => {
+            const card = event.target.closest('.preset-card');
+            if (!card) return;
+            settings.spectrumPreset = parseInt(card.dataset.spIdx, 10);
+            saveSettings();
+            markSpectrumPreset(settings.spectrumPreset);
+            applySpectrumPreset(window.SPECTRUM_PRESETS[settings.spectrumPreset]);
+        });
         document.querySelectorAll('.spectrum-style-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 if (!engine.audioMotion) return;
@@ -1340,334 +1379,269 @@
                 updateSpectrumUI();
             });
         });
+        const am = fn => value => { if (engine.audioMotion) fn(engine.audioMotion, value); };
+        bindSelect('amGradient', am((a, v) => { a.gradient = v; }));
+        bindToggle('amLedBars', am((a, v) => { a.ledBars = v; }));
+        bindToggle('amLumiBars', am((a, v) => { a.lumiBars = v; }));
+        bindToggle('amRadial', am((a, v) => { a.radial = v; }));
+        bindToggle('amReflect', am((a, v) => { a.reflexRatio = v ? 0.3 : 0; }));
+        bindToggle('amSplitLayout', am((a, v) => { a.splitLayout = v; }));
+        bindSelect('amMirror', am((a, v) => { a.mirror = parseInt(v, 10); }));
+        bindSlider('amBarSpace', v => v.toFixed(2), am((a, v) => { a.barSpace = v; }));
+        bindSlider('amLineWidth', v => String(v), am((a, v) => { a.lineWidth = v; }));
+        bindSlider('amFillAlpha', v => String(v), am((a, v) => { a.fillAlpha = v; }));
 
-        bindSelect('amGradient', value => { if (engine.audioMotion) engine.audioMotion.gradient = value; });
-        bindToggle('amLedBars', value => { if (engine.audioMotion) engine.audioMotion.ledBars = value; });
-        bindToggle('amLumiBars', value => { if (engine.audioMotion) engine.audioMotion.lumiBars = value; });
-        bindToggle('amRadial', value => { if (engine.audioMotion) engine.audioMotion.radial = value; });
-        bindToggle('amReflect', value => { if (engine.audioMotion) engine.audioMotion.reflexRatio = value ? 0.35 : 0; });
-        bindToggle('amSplitLayout', value => { if (engine.audioMotion) engine.audioMotion.splitLayout = value; });
-        bindSelect('amMirror', value => { if (engine.audioMotion) engine.audioMotion.mirror = parseInt(value, 10); });
-        bindSlider('amBarSpace', value => { if (engine.audioMotion) engine.audioMotion.barSpace = parseFloat(value); });
-        bindSlider('amLineWidth', value => { if (engine.audioMotion) engine.audioMotion.lineWidth = parseFloat(value); });
-        bindSlider('amFillAlpha', value => { if (engine.audioMotion) engine.audioMotion.fillAlpha = parseFloat(value); });
-
-        const spectrumGrid = document.getElementById('spectrumPresetGrid');
-        if (spectrumGrid && window.SPECTRUM_PRESETS) {
-            spectrumGrid.innerHTML = SPECTRUM_PRESETS.map((preset, idx) =>
-                `<div class="preset-card" data-sp-idx="${idx}">${preset.name}</div>`
-            ).join('');
-            spectrumGrid.addEventListener('click', event => {
-                const card = event.target.closest('.preset-card');
-                if (!card) return;
-                spectrumGrid.querySelectorAll('.preset-card').forEach(el => el.classList.remove('active'));
-                card.classList.add('active');
-                applySpectrumPreset(SPECTRUM_PRESETS[parseInt(card.dataset.spIdx, 10)]);
-            });
-        }
-
-        const milkdropSearch = document.getElementById('mdPresetSearch');
-        if (milkdropSearch) {
-            milkdropSearch.addEventListener('input', () => buildMilkdropPresetList(milkdropSearch.value));
-        }
-
-        const mdQualityProfile = document.getElementById('mdQualityProfile');
-        if (mdQualityProfile) {
-            mdQualityProfile.value = engine.mdQualityProfile;
-            mdQualityProfile.addEventListener('change', () => {
-                engine.mdQualityProfile = mdQualityProfile.value;
-                buildMilkdropPresetList(milkdropSearch ? milkdropSearch.value : '');
-            });
-        }
-
-        bindToggle('mdFavoritesOnly', value => {
-            engine.mdFavoritesOnly = value;
-            buildMilkdropPresetList(milkdropSearch ? milkdropSearch.value : '');
-        });
-
-        bindToggle('mdBeatReactive', value => {
-            engine.mdBeatReactive = value;
-        });
-
-        bindSlider('mdBeatSensitivity', value => {
-            engine.mdBeatSensitivity = parseFloat(value);
-        });
-
-        const milkdropList = document.getElementById('mdPresetList');
-        if (milkdropList) {
-            milkdropList.addEventListener('click', event => {
-                const item = event.target.closest('.md-preset-item');
-                if (!item) return;
-                loadMilkdropPreset(parseInt(item.dataset.idx, 10), engine.mdBlendTime);
-            });
-        }
-
-        bindToggle('mdAutoCycle', value => {
-            engine.mdAutoCycle = value;
-            resetCycleTimer();
-        });
-        bindSlider('mdCycleTime', value => {
-            engine.mdCycleTime = parseInt(value, 10);
-            resetCycleTimer();
-        });
-        bindSlider('mdBlendTime', value => {
-            engine.mdBlendTime = parseFloat(value);
-        });
-
-        buildMilkdropPresetList(milkdropSearch ? milkdropSearch.value : '');
+        el.panelToggle.addEventListener('click', () => setPanelOpen(!panelOpen()));
+        el.panelClose.addEventListener('click', () => setPanelOpen(false));
     }
 
-    // ══════════════════════════════════════════════
-    //  EVENT LISTENERS
-    // ══════════════════════════════════════════════
+    function bindPlayer() {
+        el.playBtn.addEventListener('click', togglePlayback);
+        el.splash.addEventListener('click', togglePlayback);
+        el.prevTrackBtn.addEventListener('click', () => navigateQueue(-1));
+        el.nextTrackBtn.addEventListener('click', () => navigateQueue(1));
+        el.sceneBtn.addEventListener('click', nextVisual);
+        el.lyricsBtn.addEventListener('click', toggleLyrics);
+        el.fullscreenBtn.addEventListener('click', toggleFullscreen);
+        el.hideBarBtn.addEventListener('click', () => setBarHidden(true));
+        el.showBarBtn.addEventListener('click', () => { setBarHidden(false); showControls(); });
+        el.muteBtn.addEventListener('click', toggleMute);
 
-    if (playBtn) {
-        playBtn.addEventListener('click', togglePlayback);
-    }
+        el.volumeSlider.addEventListener('input', () => setVolume(parseFloat(el.volumeSlider.value)));
 
-    audioEl.addEventListener('play', () => {
-        playBtn.textContent = '⏸';
-        syncVisualizerPlayback();
-        resetLyricsClock();
-        syncLyricsToNow();
-    });
-
-    audioEl.addEventListener('pause', () => {
-        playBtn.textContent = '▶';
-        syncVisualizerPlayback();
-    });
-
-    audioEl.addEventListener('ended', () => {
-        if (goToNextQueueTrack()) return;
-        playBtn.textContent = '▶';
-        syncVisualizerPlayback();
-    });
-
-    audioEl.addEventListener('loadedmetadata', syncDurationUI);
-    audioEl.addEventListener('durationchange', syncDurationUI);
-    audioEl.addEventListener('canplay', syncDurationUI);
-    audioEl.addEventListener('timeupdate', () => {
-        syncDurationUI();
-        currentTimeEl.textContent = formatTime(audioEl.currentTime);
-        seekBar.value = audioEl.currentTime;
-    });
-
-    audioEl.addEventListener('seeking', () => {
-        resetLyricsClock();
-    });
-
-    audioEl.addEventListener('seeked', () => {
-        resetLyricsClock();
-        syncLyricsToNow();
-    });
-
-    audioEl.addEventListener('ratechange', () => {
-        resetLyricsClock();
-        syncLyricsToNow();
-    });
-
-    audioEl.addEventListener('waiting', () => {
-        resetLyricsClock();
-    });
-
-    seekBar.addEventListener('input', () => {
-        audioEl.currentTime = parseFloat(seekBar.value || '0');
-    });
-
-    audioEl.volume = parseFloat(volumeSlider.value || '0.8');
-    syncVolumeUI();
-
-    volumeSlider.addEventListener('input', () => {
-        audioEl.volume = parseFloat(volumeSlider.value || '0');
-        syncVolumeUI();
-    });
-
-    let previousVolume = audioEl.volume || 0.8;
-    muteBtn.addEventListener('click', () => {
-        if (audioEl.volume > 0) {
-            previousVolume = audioEl.volume;
-            audioEl.volume = 0;
-            volumeSlider.value = 0;
-        } else {
-            audioEl.volume = previousVolume;
-            volumeSlider.value = previousVolume;
-        }
-        syncVolumeUI();
-    });
-
-    if (prevTrackBtn) {
-        prevTrackBtn.addEventListener('click', () => {
-            goToPrevQueueTrack();
+        el.seekBar.addEventListener('pointerdown', () => { scrubbing = true; });
+        el.seekBar.addEventListener('input', () => {
+            el.currentTime.textContent = formatTime(parseFloat(el.seekBar.value));
+            setRangeFill(el.seekBar);
+            if (!scrubbing) audioEl.currentTime = parseFloat(el.seekBar.value);
         });
-    }
-
-    if (nextTrackBtn) {
-        nextTrackBtn.addEventListener('click', () => {
-            goToNextQueueTrack();
+        el.seekBar.addEventListener('change', () => {
+            audioEl.currentTime = parseFloat(el.seekBar.value);
+            scrubbing = false;
         });
-    }
-
-    fullscreenBtn.addEventListener('click', () => {
-        if (!document.fullscreenElement) {
-            playerPage.requestFullscreen().catch(() => {});
-        } else {
-            document.exitFullscreen();
-        }
-    });
-
-    let barHidden = false;
-    function setBarHidden(hidden) {
-        barHidden = !!hidden;
-        bottomBar.classList.toggle('hidden-bar', barHidden);
-        hideBarBtn.textContent = barHidden ? '⬆' : '⬇';
-        hideBarBtn.title = barHidden ? 'Show controls' : 'Hide controls';
-
-        if (showBarBtn) {
-            showBarBtn.hidden = !barHidden;
-            showBarBtn.classList.toggle('visible', barHidden);
-        }
-    }
-
-    hideBarBtn.addEventListener('click', () => {
-        setBarHidden(!barHidden);
-    });
-
-    if (showBarBtn) {
-        showBarBtn.addEventListener('click', () => {
-            setBarHidden(false);
-            showControls();
-        });
-    }
-
-    if (lyricsBtn) {
-        lyricsBtn.addEventListener('click', toggleLyrics);
-    }
-
-    let hideTimer = null;
-    function showControls() {
-        playerPage.classList.add('controls-visible');
-        clearTimeout(hideTimer);
-        hideTimer = window.setTimeout(() => {
-            if (!audioEl.paused) {
-                playerPage.classList.remove('controls-visible');
+        window.addEventListener('pointerup', () => {
+            if (scrubbing) {
+                audioEl.currentTime = parseFloat(el.seekBar.value);
+                scrubbing = false;
             }
-        }, 3000);
+        });
+
+        audioEl.addEventListener('play', () => { updatePlayButton(); syncVisualizerPlayback(); showControls(); });
+        audioEl.addEventListener('pause', () => { updatePlayButton(); syncVisualizerPlayback(); showControls(); });
+        audioEl.addEventListener('ended', () => {
+            updatePlayButton();
+            syncVisualizerPlayback();
+            if (!navigateQueue(1)) showControls();
+        });
+        ['loadedmetadata', 'durationchange', 'timeupdate', 'seeked'].forEach(name => {
+            audioEl.addEventListener(name, syncTimeUI);
+        });
+        audioEl.addEventListener('error', () => {
+            showStatus('This audio source could not be loaded', 6000);
+            if (el.splashHint) el.splashHint.textContent = 'Audio failed to load. Go back and try another file or link.';
+        });
+
+        document.addEventListener('fullscreenchange', () => {
+            const fs = !!document.fullscreenElement;
+            setIcon(el.fullscreenBtn, fs ? 'shrink' : 'expand');
+            el.fullscreenBtn.title = fs ? 'Exit fullscreen (F)' : 'Fullscreen (F)';
+        });
+
+        el.page.addEventListener('pointermove', showControls);
+        el.page.addEventListener('pointerdown', showControls);
+        [el.bottomBar, el.panel].forEach(node => {
+            node.addEventListener('pointerenter', () => { pointerOverChrome = true; });
+            node.addEventListener('pointerleave', () => { pointerOverChrome = false; showControls(); });
+        });
+        // Double-click on the visuals toggles fullscreen.
+        [el.muvizCanvas, el.mdCanvas, el.amContainer].forEach(node => {
+            node.addEventListener('dblclick', toggleFullscreen);
+        });
+
+        window.addEventListener('resize', () => {
+            if (!engine.milkdrop) return;
+            sizeMilkdropCanvas();
+            try {
+                engine.milkdrop.setRendererSize(el.mdCanvas.width, el.mdCanvas.height);
+            } catch (error) {
+                console.warn('Milkdrop resize failed:', error);
+            }
+        });
+
+        document.addEventListener('keydown', onKeyDown);
     }
 
-    playerPage.addEventListener('mousemove', showControls);
-    playerPage.addEventListener('click', showControls);
+    function onKeyDown(event) {
+        const target = event.target;
+        const tag = target && target.tagName;
+        if (tag === 'INPUT' && target.type !== 'range' && target.type !== 'checkbox') return;
+        if (tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
 
-    document.addEventListener('keydown', event => {
-        const tagName = event.target.tagName;
-        if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT') return;
-        if (!startupReady) return;
-
-        switch (event.key) {
+        const key = event.key;
+        let handled = true;
+        switch (key) {
             case ' ':
-                event.preventDefault();
+            case 'k':
+            case 'K':
                 togglePlayback();
                 break;
             case 'f':
             case 'F':
-                fullscreenBtn.click();
+                toggleFullscreen();
                 break;
             case 'h':
             case 'H':
-                hideBarBtn.click();
+                setBarHidden(!barHidden);
                 break;
             case 'l':
             case 'L':
                 toggleLyrics();
                 break;
+            case 'm':
+            case 'M':
+                toggleMute();
+                break;
+            case 'c':
+            case 'C':
+                setPanelOpen(!panelOpen());
+                break;
+            case 'Escape':
+                if (panelOpen()) setPanelOpen(false); else handled = false;
+                break;
             case 'n':
             case 'N':
-                if (engine.mode === 'milkdrop') nextMilkdropPreset();
+                nextVisual();
                 break;
             case 'p':
             case 'P':
-                if (engine.mode === 'milkdrop') prevMilkdropPreset();
+                if (engine.mode === 'cinematic') stepScene(-1);
+                else if (engine.mode === 'milkdrop') stepMilkdrop(-1);
                 break;
             case 'r':
             case 'R':
-                if (engine.mode === 'milkdrop') randomMilkdropPreset();
-                break;
-            case '[':
-                goToPrevQueueTrack();
-                break;
-            case ']':
-                goToNextQueueTrack();
+                if (engine.mode === 'cinematic') randomScene();
+                else if (engine.mode === 'milkdrop') randomMilkdrop();
                 break;
             case 'b':
             case 'B':
-                if (engine.mode === 'milkdrop') {
-                    engine.mdBeatReactive = !engine.mdBeatReactive;
-                    const beatToggle = document.getElementById('mdBeatReactive');
-                    if (beatToggle) beatToggle.checked = engine.mdBeatReactive;
-                }
+                settings.mdBeatReactive = !settings.mdBeatReactive;
+                $('mdBeatReactive').checked = settings.mdBeatReactive;
+                saveSettings();
+                showStatus('Switch on drops: ' + (settings.mdBeatReactive ? 'on' : 'off'));
+                break;
+            case '[':
+                navigateQueue(-1);
+                break;
+            case ']':
+                navigateQueue(1);
                 break;
             case 'ArrowLeft':
-                audioEl.currentTime = Math.max(0, audioEl.currentTime - 5);
+                seekBy(-5);
                 break;
             case 'ArrowRight':
-                audioEl.currentTime = Math.min(getKnownDuration(), audioEl.currentTime + 5);
+                seekBy(5);
                 break;
             case 'ArrowUp':
-                audioEl.volume = Math.min(1, audioEl.volume + 0.05);
-                volumeSlider.value = audioEl.volume;
-                syncVolumeUI();
+                setVolume(settings.volume + 0.05);
                 break;
             case 'ArrowDown':
-                audioEl.volume = Math.max(0, audioEl.volume - 0.05);
-                volumeSlider.value = audioEl.volume;
-                syncVolumeUI();
+                setVolume(settings.volume - 0.05);
                 break;
+            default:
+                if (/^[1-9]$/.test(key) && engine.mode === 'cinematic' && engine.renderer) {
+                    const index = parseInt(key, 10) - 1;
+                    if (index < engine.renderer.sceneCount) selectScene(index);
+                    else handled = false;
+                } else {
+                    handled = false;
+                }
         }
-    });
-
-    window.addEventListener('resize', () => {
-        if (engine.milkdrop) {
-            const dpr = window.devicePixelRatio || 1;
-            engine.mdCanvas.width = window.innerWidth * dpr;
-            engine.mdCanvas.height = window.innerHeight * dpr;
-            try {
-                engine.milkdrop.setRendererSize(engine.mdCanvas.width, engine.mdCanvas.height);
-            } catch (error) {
-                console.warn('Milkdrop resize failed, attempting recovery:', error);
-                recoverMilkdropRenderer('resize failure');
-            }
+        if (handled) {
+            event.preventDefault();
+            if (target && target.blur && tag !== 'BODY') target.blur();
         }
-    });
-
-    async function bootstrapPlayer() {
-        setStartupLock(true);
-        setStartupPhase('Preparing track', 'Resolving queue and lyrics...');
-
-        initQueue();
-        updateQueueUI();
-        bindControls();
-        syncDurationUI();
-
-        try {
-            await primeLyricsAvailability();
-
-            if (lyrics.available) {
-                setStartupPhase('Loading lyrics', 'Syncing lyric timeline before visualizer starts...');
-                await fetchLyrics();
-            } else {
-                showLyricsStatus('Lyrics are not available for this track');
-            }
-        } catch (error) {
-            console.warn('Startup preparation failed:', error);
-            showLyricsStatus('Track loaded with limited metadata');
-        }
-
-        setMode('milkdrop');
-        startupReady = true;
-        setStartupLock(false);
-        applyLyricsAvailability(lyrics.available);
-        setStartupPhase('Ready', 'Player loaded');
-        hideStartupOverlay();
     }
 
-    bootstrapPlayer();
+    function setupMediaSession() {
+        if (!('mediaSession' in navigator)) return;
+        try {
+            const artwork = TRACK.cover ? [{ src: new URL(TRACK.cover, window.location.href).href, sizes: '512x512' }] : [];
+            navigator.mediaSession.metadata = new window.MediaMetadata({
+                title: TRACK.title || 'Untitled',
+                artist: TRACK.artist || '',
+                album: TRACK.album || 'MuViz',
+                artwork,
+            });
+            const handlers = {
+                play: () => { if (audioEl.paused) togglePlayback(); },
+                pause: () => audioEl.pause(),
+                previoustrack: () => navigateQueue(-1),
+                nexttrack: () => navigateQueue(1),
+                seekbackward: () => seekBy(-10),
+                seekforward: () => seekBy(10),
+                seekto: details => { if (Number.isFinite(details.seekTime)) audioEl.currentTime = details.seekTime; },
+            };
+            Object.keys(handlers).forEach(action => {
+                try {
+                    navigator.mediaSession.setActionHandler(action, handlers[action]);
+                } catch (_) {
+                    // Unsupported action in this browser.
+                }
+            });
+        } catch (_) {
+            // Media Session is a progressive enhancement.
+        }
+    }
+
+    // Continue a queue without an extra click when the browser allows it.
+    async function tryAutoplay() {
+        let wanted = false;
+        try {
+            wanted = window.sessionStorage.getItem(AUTOPLAY_KEY) === String(TRACK.id);
+            window.sessionStorage.removeItem(AUTOPLAY_KEY);
+        } catch (_) {
+            wanted = false;
+        }
+        if (!wanted) return;
+        try {
+            const running = await resumeAudio(500);
+            if (!running) return;
+            await prepareModeEngine();
+            await audioEl.play();
+            hideSplash();
+        } catch (_) {
+            // Autoplay blocked: the splash stays up and waits for a click.
+        }
+    }
+
+    function bootstrap() {
+        el.page.classList.add('splash-open');
+        initQueue();
+        updateQueueUI();
+        bindPanel();
+        bindPlayer();
+        applyVolume();
+        updatePlayButton();
+        syncTimeUI();
+        setupMediaSession();
+
+        setMode(MODES.includes(settings.mode) ? settings.mode : 'cinematic', false);
+        loadAlbumArt();
+
+        // Lyrics resolve in the background; they never block playback.
+        const cachedLyrics = readJSON(window.sessionStorage, LYRICS_STATUS_STORAGE_KEY, {})[String(TRACK.id)];
+        if (cachedLyrics === false) {
+            lyrics.available = false;
+            setLyricsButton('missing');
+        }
+        loadLyrics();
+
+        tryAutoplay();
+    }
+
+    bootstrap();
+
+    // Handy for debugging from the devtools console.
+    window.__muviz = { engine, analyzer, settings, audio };
 })();

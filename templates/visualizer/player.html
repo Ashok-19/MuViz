@@ -1,432 +1,251 @@
 {% extends 'visualizer/base.html' %}
 {% load static %}
 
-{% block title %}{{ track.title }} — MuViz{% endblock %}
+{% block title %}{{ track.title }}{% if track.artist %} · {{ track.artist }}{% endif %} — MuViz{% endblock %}
+
+{% block theme %}dark{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/visualizer.css' %}">
-<style>
-    /* ── Milkdrop canvas overlay ─────────── */
-    #milkdropCanvas {
-        position: fixed; top: 0; left: 0;
-        width: 100vw; height: 100vh;
-        z-index: 0; display: none;
-    }
-    /* ── audioMotion container ────────────── */
-    #spectrumContainer {
-        position: fixed; top: 0; left: 0;
-        width: 100vw; height: 100vh;
-        z-index: 0; display: none;
-        background: #050510;
-    }
-    #spectrumContainer canvas {
-        width: 100% !important;
-        height: 100% !important;
-    }
-    .mode-active { display: block !important; }
-
-    /* ── Preset browser (Milkdrop) ───────── */
-    .milkdrop-presets {
-        max-height: 340px;
-        overflow-y: auto;
-        display: block;
-        padding-right: 4px;
-    }
-    @supports selector(::-webkit-scrollbar) {
-        .milkdrop-presets::-webkit-scrollbar { width: 4px; }
-        .milkdrop-presets::-webkit-scrollbar-track { background: transparent; }
-        .milkdrop-presets::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
-    }
-    .md-preset-item {
-        display: block;
-        padding: 8px 10px;
-        margin-bottom: 4px;
-        font-size: 0.8rem;
-        line-height: 1.35;
-        font-weight: 600;
-        color: rgba(232,230,225,0.88);
-        background: rgba(255,255,255,0.03);
-        border: 1px solid transparent;
-        border-radius: 6px;
-        cursor: pointer;
-        transition: background 0.15s, color 0.15s, border-color 0.15s;
-        white-space: normal;
-        overflow-wrap: anywhere;
-    }
-    .md-preset-item:hover {
-        background: rgba(255,255,255,0.09);
-        color: #fff;
-        border-color: rgba(255,255,255,0.14);
-    }
-    .md-preset-item.active {
-        background: rgba(193,95,60,0.25);
-        color: #ffd3c0;
-        border-color: rgba(193,95,60,0.5);
-    }
-
-    /* ── Mode toggle buttons ─────────────── */
-    .mode-toggle { display: flex; gap: 4px; margin-bottom: 12px; }
-    .mode-btn {
-        flex: 1; padding: 8px 12px;
-        background: rgba(255,255,255,0.06);
-        border: 1px solid rgba(255,255,255,0.08);
-        border-radius: 8px;
-        color: rgba(232,230,225,0.6);
-        font-size: 0.8rem; font-weight: 500;
-        cursor: pointer; transition: all 0.2s;
-        text-align: center;
-        font-family: var(--font-primary, 'Inter', sans-serif);
-    }
-    .mode-btn:hover { background: rgba(255,255,255,0.1); color: #E8E6E1; }
-    .mode-btn.active {
-        background: rgba(193,95,60,0.2);
-        border-color: rgba(193,95,60,0.4);
-        color: #C15F3C;
-    }
-
-    /* ── Search input ────────────────────── */
-    .preset-search {
-        width: 100%; padding: 6px 10px;
-        background: rgba(255,255,255,0.06);
-        border: 1px solid rgba(255,255,255,0.1);
-        border-radius: 6px;
-        color: #E8E6E1; font-size: 0.78rem;
-        outline: none; margin-bottom: 8px;
-        font-family: var(--font-primary, 'Inter', sans-serif);
-    }
-    .preset-search::placeholder { color: rgba(232,230,225,0.35); }
-    .preset-search:focus { border-color: rgba(193,95,60,0.4); }
-
-    .spectrum-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 4px;
-        margin-bottom: 8px;
-    }
-    .spectrum-style-btn {
-        padding: 8px 6px;
-        background: rgba(255,255,255,0.06);
-        border: 1px solid rgba(255,255,255,0.08);
-        border-radius: 8px;
-        color: rgba(232,230,225,0.6);
-        font-size: 0.72rem; font-weight: 500;
-        cursor: pointer; transition: all 0.2s;
-        text-align: center;
-        font-family: var(--font-primary, 'Inter', sans-serif);
-    }
-    .spectrum-style-btn:hover { background: rgba(255,255,255,0.1); color: #E8E6E1; }
-    .spectrum-style-btn.active {
-        background: rgba(193,95,60,0.2);
-        border-color: rgba(193,95,60,0.4);
-        color: #C15F3C;
-    }
-
-    /* Auto-cycle indicator */
-    .cycle-info {
-        font-size: 0.7rem;
-        color: rgba(232,230,225,0.4);
-        text-align: center;
-        padding: 4px 0;
-    }
-
-    /* ── Lyrics Overlay ───────────────────────── */
-    .lyrics-overlay {
-        position: fixed;
-        top: 0; left: 0;
-        width: 100vw; height: 100vh;
-        z-index: 2;
-        display: none;
-        pointer-events: none;
-        overflow: clip;
-        align-items: center;
-        justify-content: center;
-    }
-    .lyrics-overlay.active { display: flex; }
-
-    .lyrics-display {
-        width: min(94vw, 1400px);
-        max-height: min(70vh, 760px);
-        padding: 0 26px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        font-family: var(--font-display, 'Outfit', sans-serif);
-        font-size: clamp(2rem, 5vw, 4.75rem);
-        font-weight: 800;
-        line-height: 1.12;
-        color: #fff7ef;
-        text-shadow:
-            0 0 18px rgba(193,95,60,0.6),
-            0 0 38px rgba(193,95,60,0.24),
-            0 5px 24px rgba(0,0,0,0.56);
-    }
-
-    .okl-single-line {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
-        gap: 0.2em;
-        opacity: 0;
-        transform: translateY(10px) scale(0.985);
-        transition: opacity 140ms linear, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .okl-single-line.active {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
-
-    .okl-single-line.line-enter {
-        animation: lyricLineIn 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-
-    @keyframes lyricLineIn {
-        0% {
-            opacity: 0;
-            transform: translateY(14px) scale(0.975);
-            filter: blur(1.5px);
-        }
-        100% {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-            filter: blur(0);
-        }
-    }
-
-    .okl-word {
-        position: relative;
-        display: inline-block;
-        white-space: pre;
-        color: rgba(255, 247, 239, 0.34);
-        transition: color 80ms linear, transform 120ms ease, filter 120ms ease;
-        will-change: color, transform;
-    }
-
-    .okl-word::after {
-        content: attr(data-text);
-        position: absolute;
-        inset: 0;
-        width: var(--okl-progress, 0%);
-        overflow: hidden;
-        white-space: nowrap;
-        color: #fff7ef;
-        text-shadow:
-            0 0 12px rgba(255, 193, 150, 0.7),
-            0 0 30px rgba(193,95,60,0.4);
-        transition: width 56ms linear;
-    }
-
-    .okl-word.active,
-    .okl-word.past {
-        color: rgba(255, 247, 239, 0.65);
-    }
-
-    .okl-word.focus {
-        transform: translateY(-0.04em) scale(1.035);
-        filter: drop-shadow(0 0 8px rgba(255, 200, 165, 0.35));
-    }
-
-    .okl-line-instrumental {
-        letter-spacing: 0.06em;
-        color: rgba(255, 236, 221, 0.72);
-        font-style: italic;
-    }
-
-    #lyricsBtn.active {
-        background: rgba(193,95,60,0.2);
-        color: #ffd8c8;
-        border: 1px solid rgba(193,95,60,0.65);
-        box-shadow: 0 0 0 1px rgba(193,95,60,0.25), 0 0 14px rgba(193,95,60,0.3);
-    }
-
-    #lyricsBtn.disabled,
-    #lyricsBtn:disabled {
-        background: rgba(0, 0, 0, 0.85);
-        color: rgba(120, 120, 120, 0.55);
-        border: 1px solid rgba(32, 32, 32, 0.95);
-        box-shadow: none;
-        cursor: not-allowed;
-    }
-
-    #lyricsBtn.disabled:hover,
-    #lyricsBtn:disabled:hover {
-        background: rgba(0, 0, 0, 0.85);
-        color: rgba(120, 120, 120, 0.55);
-        transform: none;
-    }
-
-    @media (max-width: 900px) {
-        .lyrics-display {
-            width: 94vw;
-            padding: 0 14px;
-        }
-    }
-
-    .lyrics-status {
-        position: fixed;
-        top: 16px; left: 50%;
-        transform: translateX(-50%);
-        z-index: 3;
-        font-size: 0.75rem;
-        color: rgba(232,230,225,0.5);
-        font-family: var(--font-primary, 'Inter', sans-serif);
-        padding: 4px 12px;
-        background: rgba(0,0,0,0.4);
-        border-radius: 12px;
-        display: none;
-    }
-    .lyrics-status.visible { display: block; }
-
-    .preview-warning {
-        position: fixed;
-        top: 16px;
-        right: 16px;
-        z-index: 3;
-        max-width: min(420px, calc(100vw - 32px));
-        padding: 10px 14px;
-        border-radius: 16px;
-        border: 1px solid rgba(193,95,60,0.28);
-        background: rgba(24, 20, 16, 0.72);
-        backdrop-filter: blur(14px);
-        color: rgba(255, 240, 229, 0.84);
-        font-size: 0.8rem;
-        line-height: 1.45;
-        box-shadow: 0 12px 32px rgba(0,0,0,0.22);
-    }
-
-    .startup-overlay {
-        position: fixed;
-        inset: 0;
-        z-index: 70;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-direction: column;
-        gap: 10px;
-        background: rgba(7, 7, 8, 0.86);
-        backdrop-filter: blur(12px);
-        color: #f4eee8;
-        text-align: center;
-        transition: opacity 180ms ease;
-    }
-
-    .startup-overlay.hidden {
-        opacity: 0;
-        pointer-events: none;
-    }
-
-    .startup-title {
-        font-family: var(--font-display, 'Outfit', sans-serif);
-        font-size: clamp(1.15rem, 2.2vw, 1.7rem);
-        font-weight: 700;
-    }
-
-    .startup-subtitle {
-        font-size: 0.82rem;
-        color: rgba(244, 238, 232, 0.72);
-    }
-</style>
+<link rel="stylesheet" href="{% static 'css/visualizer.css' %}?v=20261216-taste2">
 {% endblock %}
 
 {% block body %}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+        <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.14v13.72a1 1 0 0 0 1.52.85l10.6-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"/></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><rect fill="currentColor" x="6" y="4.5" width="4" height="15" rx="1.2"/><rect fill="currentColor" x="14" y="4.5" width="4" height="15" rx="1.2"/></symbol>
+        <symbol id="i-prev" viewBox="0 0 24 24"><path fill="currentColor" d="M6 5.5a1 1 0 0 1 2 0v4.9l9.47-5.68A1 1 0 0 1 19 5.58v12.84a1 1 0 0 1-1.53.86L8 13.6v4.9a1 1 0 0 1-2 0z"/></symbol>
+        <symbol id="i-next" viewBox="0 0 24 24"><path fill="currentColor" d="M18 5.5a1 1 0 0 0-2 0v4.9L6.53 4.72A1 1 0 0 0 5 5.58v12.84a1 1 0 0 0 1.53.86L16 13.6v4.9a1 1 0 0 0 2 0z"/></symbol>
+        <symbol id="i-volume" viewBox="0 0 24 24"><path fill="currentColor" d="M11 5.07a.75.75 0 0 0-1.22-.58L5.9 7.6H3.75A1.75 1.75 0 0 0 2 9.35v5.3c0 .97.78 1.75 1.75 1.75H5.9l3.88 3.11A.75.75 0 0 0 11 18.93z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M15 9a4.2 4.2 0 0 1 0 6M17.8 6.4a8 8 0 0 1 0 11.2"/></symbol>
+        <symbol id="i-mute" viewBox="0 0 24 24"><path fill="currentColor" d="M11 5.07a.75.75 0 0 0-1.22-.58L5.9 7.6H3.75A1.75 1.75 0 0 0 2 9.35v5.3c0 .97.78 1.75 1.75 1.75H5.9l3.88 3.11A.75.75 0 0 0 11 18.93z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M15.5 9.5l5 5m0-5l-5 5"/></symbol>
+        <symbol id="i-lyrics" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 6h10M4 10.5h10M4 15h6"/><path fill="currentColor" d="M18.5 4.6v9.08a2.75 2.75 0 1 0 1.5 2.45V8.2l2-.7V5.9a.5.5 0 0 0-.66-.47z"/></symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+        <symbol id="i-expand" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+        <symbol id="i-shrink" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M6 9.5l6 6 6-6"/></symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M6 14.5l6-6 6 6"/></symbol>
+        <symbol id="i-back" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M14.5 6l-6 6 6 6"/></symbol>
+        <symbol id="i-shuffle" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 7h3.5c2 0 3.2 1 4.3 2.8l2.4 4.4c1 1.8 2.3 2.8 4.3 2.8H21m0 0l-2.5-2.5M21 17l-2.5 2.5M3 17h3.5c1.4 0 2.4-.5 3.2-1.4M21 7h-3.5c-1.4 0-2.4.5-3.2 1.4M21 7l-2.5-2.5M21 7l-2.5 2.5"/></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></symbol>
+    </defs>
+</svg>
+
 <div class="player-page controls-visible" id="playerPage">
-    <div class="startup-overlay" id="startupOverlay" aria-live="polite">
-        <div class="startup-title" id="startupTitle">Preparing track</div>
-        <div class="startup-subtitle" id="startupSubtitle">Resolving lyrics and loading visualizer...</div>
-    </div>
+    <!-- Visual layers -->
+    <canvas id="muvizCanvas" class="viz-layer"></canvas>
+    <canvas id="milkdropCanvas" class="viz-layer"></canvas>
+    <div id="spectrumContainer" class="viz-layer"></div>
 
-    <!-- Milkdrop WebGL Canvas -->
-    <canvas id="milkdropCanvas"></canvas>
-
-    <!-- audioMotion Container -->
-    <div id="spectrumContainer"></div>
-
-    <!-- Back Link -->
-    <div class="back-link">
-        <a href="{% url 'visualizer:index' %}">← Back</a>
-    </div>
-
-    <!-- Audio Element -->
     <audio id="audioEl" crossorigin="anonymous" preload="auto">
         <source src="{{ track.audio_url }}" type="{{ track.mime_type|default:'audio/mpeg' }}">
     </audio>
 
-    {% if preview_warning %}
-    <div class="preview-warning" id="previewWarning">{{ preview_warning }}</div>
-    {% endif %}
-
+    <!-- Lyrics -->
     <div class="lyrics-overlay" id="lyricsOverlay">
         <div class="lyrics-display" id="lyricsDisplay" aria-live="polite"></div>
     </div>
-    <div class="lyrics-status" id="lyricsStatus"></div>
-    <button class="show-bar-btn" id="showBarBtn" title="Show controls" hidden>⬆</button>
 
-    <!-- Bottom Bar -->
-    <div class="bottom-bar" id="bottomBar">
-        <div class="track-info">
-            <span class="track-title">{{ track.title }}</span>
-            {% if track.artist %}<span class="track-artist">— {{ track.artist }}</span>{% endif %}
-            <span class="track-artist" id="queueStatus"></span>
+    <!-- Top chrome -->
+    <div class="top-bar">
+        <a class="chip-btn" href="{% url 'visualizer:index' %}" title="Back to library">
+            <svg class="icon"><use href="#i-back"/></svg><span>Back</span>
+        </a>
+        <div class="scene-hud" id="sceneHud" aria-live="polite"></div>
+        {% if preview_warning %}
+        <div class="preview-warning" id="previewWarning">{{ preview_warning }}</div>
+        {% endif %}
+    </div>
+
+    <div class="status-toast" id="lyricsStatus" role="status"></div>
+
+    <!-- Splash / start gate -->
+    <div class="splash" id="splash">
+        <div class="splash-card">
+            <div class="splash-art{% if not track.cover %} no-art{% endif %}" id="splashArt">
+                {% if track.cover %}<img src="{{ track.cover_url }}" alt="">{% endif %}
+                <span class="splash-art-glyph">♪</span>
+            </div>
+            <div class="splash-meta">
+                <div class="splash-title">{{ track.title }}</div>
+                {% if track.artist %}<div class="splash-artist">{{ track.artist }}</div>{% endif %}
+                <div class="splash-queue" id="splashQueue"></div>
+            </div>
+            <button class="splash-play" id="splashPlay" type="button" aria-label="Start playback">
+                <svg class="icon"><use href="#i-play"/></svg>
+            </button>
+            <div class="splash-hint" id="splashHint">Click to start · <kbd>Space</kbd> play · <kbd>F</kbd> fullscreen · <kbd>L</kbd> lyrics</div>
         </div>
+    </div>
 
-        <!-- Seek -->
+    <button class="show-bar-btn" id="showBarBtn" title="Show controls (H)" hidden>
+        <svg class="icon"><use href="#i-up"/></svg>
+    </button>
+
+    <!-- Bottom bar -->
+    <div class="bottom-bar" id="bottomBar">
         <div class="seek-row">
             <span class="seek-time" id="currentTime">0:00</span>
-            <input type="range" class="seek-bar" id="seekBar" min="0" max="100" value="0" step="0.1">
+            <input type="range" class="seek-bar" id="seekBar" min="0" max="100" value="0" step="0.01" aria-label="Seek">
             <span class="seek-time" id="totalTime">0:00</span>
         </div>
 
-        <!-- Controls -->
         <div class="controls-row">
             <div class="controls-left">
-                <div class="volume-wrap">
-                    <button class="ctrl-btn" id="muteBtn" title="Mute">🔊</button>
-                    <input type="range" class="volume-slider" id="volumeSlider" min="0" max="1" value="0.8" step="0.01">
+                <div class="now-art{% if not track.cover %} no-art{% endif %}" id="nowArt">
+                    {% if track.cover %}<img src="{{ track.cover_url }}" alt="">{% endif %}
+                </div>
+                <div class="track-info">
+                    <span class="track-title" title="{{ track.title }}">{{ track.title }}</span>
+                    <span class="track-artist">{% if track.artist %}{{ track.artist }}{% else %}Unknown artist{% endif %}<span id="queueStatus"></span></span>
                 </div>
             </div>
 
             <div class="controls-center">
-                <button class="ctrl-btn" id="prevTrackBtn" title="Previous in queue">⏮</button>
-                <button class="ctrl-btn play-btn" id="playBtn" title="Play">▶</button>
-                <button class="ctrl-btn" id="nextTrackBtn" title="Next in queue">⏭</button>
+                <button class="ctrl-btn" id="prevTrackBtn" title="Previous track ([)" aria-label="Previous track"><svg class="icon"><use href="#i-prev"/></svg></button>
+                <button class="ctrl-btn play-btn" id="playBtn" title="Play (Space)" aria-label="Play"><svg class="icon"><use href="#i-play"/></svg></button>
+                <button class="ctrl-btn" id="nextTrackBtn" title="Next track (])" aria-label="Next track"><svg class="icon"><use href="#i-next"/></svg></button>
             </div>
 
             <div class="controls-right">
-                <button class="ctrl-btn" id="lyricsBtn" title="Lyrics">♪</button>
-                <button class="ctrl-btn" id="panelToggle" title="Customization">🎨</button>
-                <button class="ctrl-btn" id="hideBarBtn" title="Hide controls">⬇</button>
-                <button class="ctrl-btn" id="fullscreenBtn" title="Fullscreen">⛶</button>
+                <div class="volume-wrap">
+                    <button class="ctrl-btn" id="muteBtn" title="Mute (M)" aria-label="Mute"><svg class="icon"><use href="#i-volume"/></svg></button>
+                    <input type="range" class="volume-slider" id="volumeSlider" min="0" max="1" value="0.8" step="0.01" aria-label="Volume">
+                </div>
+                <button class="ctrl-btn" id="sceneBtn" title="Next visual (N)" aria-label="Next visual"><svg class="icon"><use href="#i-shuffle"/></svg></button>
+                <button class="ctrl-btn" id="lyricsBtn" title="Lyrics (L)" aria-label="Lyrics"><svg class="icon"><use href="#i-lyrics"/></svg></button>
+                <button class="ctrl-btn" id="panelToggle" title="Customize (C)" aria-label="Customize"><svg class="icon"><use href="#i-sliders"/></svg></button>
+                <button class="ctrl-btn" id="hideBarBtn" title="Hide controls (H)" aria-label="Hide controls"><svg class="icon"><use href="#i-down"/></svg></button>
+                <button class="ctrl-btn" id="fullscreenBtn" title="Fullscreen (F)" aria-label="Fullscreen"><svg class="icon"><use href="#i-expand"/></svg></button>
             </div>
         </div>
     </div>
 
-    <!-- Control Panel -->
-    <div class="control-panel" id="controlPanel">
+    <!-- Customization panel -->
+    <aside class="control-panel" id="controlPanel" aria-label="Visual settings">
         <div class="panel-header">
-            <h3>Customize</h3>
-            <button class="panel-close" id="panelClose">✕</button>
+            <h3>Visuals</h3>
+            <button class="panel-close" id="panelClose" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
         </div>
 
-        <!-- Mode Toggle -->
-        <div class="mode-toggle">
-            <button class="mode-btn" data-mode="spectrum">🎛️ Spectrum</button>
-            <button class="mode-btn" data-mode="milkdrop">🌌 Milkdrop</button>
+        <div class="mode-toggle" role="tablist">
+            <button class="mode-btn" data-mode="cinematic" role="tab">Cinematic</button>
+            <button class="mode-btn" data-mode="milkdrop" role="tab">Milkdrop</button>
+            <button class="mode-btn" data-mode="spectrum" role="tab">Spectrum</button>
         </div>
 
-        <!-- ═══ Spectrum Controls ═══ -->
-        <div id="spectrumControls" style="display:none;">
+        <!-- Cinematic -->
+        <div class="mode-pane" id="cinematicControls">
+            <div class="panel-section">
+                <div class="section-title">Scene</div>
+                <div class="scene-grid" id="sceneGrid"></div>
+            </div>
+            <div class="panel-section">
+                <div class="section-title">Palette</div>
+                <div class="palette-grid" id="paletteGrid"></div>
+            </div>
+            <div class="panel-section">
+                <div class="section-title">Motion</div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Auto-switch scenes</span>
+                    <input type="checkbox" class="toggle" id="cxAutoCycle" checked>
+                </div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Switch every</span>
+                    <input type="range" class="slider" id="cxCycle" min="15" max="120" value="40" step="5">
+                    <span class="ctrl-value" id="cxCycleVal">40s</span>
+                </div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Reactivity</span>
+                    <input type="range" class="slider" id="cxSensitivity" min="0.5" max="2" value="1" step="0.05">
+                    <span class="ctrl-value" id="cxSensitivityVal">1.00</span>
+                </div>
+            </div>
+            <div class="panel-section">
+                <div class="section-title">Look</div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Glow</span>
+                    <input type="range" class="slider" id="cxBloom" min="0" max="2" value="1" step="0.05">
+                    <span class="ctrl-value" id="cxBloomVal">1.00</span>
+                </div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Film grain &amp; lens</span>
+                    <input type="checkbox" class="toggle" id="cxPostFx" checked>
+                </div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Quality</span>
+                    <select class="select" id="cxQuality">
+                        <option value="auto">Auto</option>
+                        <option value="high">High</option>
+                        <option value="performance">Performance</option>
+                    </select>
+                </div>
+            </div>
+            <div class="panel-hint">1–6 pick a scene · N next · R random</div>
+        </div>
+
+        <!-- Milkdrop -->
+        <div class="mode-pane" id="milkdropControls" hidden>
+            <div class="panel-section">
+                <div class="section-title">Presets</div>
+                <input type="search" class="preset-search" id="mdPresetSearch" placeholder="Search presets…">
+                <div class="milkdrop-meta" id="mdPresetStats">Loading presets…</div>
+                <div class="milkdrop-presets" id="mdPresetList"></div>
+            </div>
+            <div class="panel-section">
+                <div class="section-title">Library</div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Quality filter</span>
+                    <select class="select" id="mdQualityProfile">
+                        <option value="ultra">Ultra</option>
+                        <option value="high" selected>High</option>
+                        <option value="balanced">Balanced</option>
+                        <option value="all">All</option>
+                    </select>
+                </div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Favorites only</span>
+                    <input type="checkbox" class="toggle" id="mdFavoritesOnly">
+                </div>
+            </div>
+            <div class="panel-section">
+                <div class="section-title">Cycling</div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Auto-cycle</span>
+                    <input type="checkbox" class="toggle" id="mdAutoCycle" checked>
+                </div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Cycle time</span>
+                    <input type="range" class="slider" id="mdCycleTime" min="8" max="90" value="25" step="1">
+                    <span class="ctrl-value" id="mdCycleTimeVal">25s</span>
+                </div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Blend time</span>
+                    <input type="range" class="slider" id="mdBlendTime" min="0" max="6" value="2.7" step="0.1">
+                    <span class="ctrl-value" id="mdBlendTimeVal">2.7s</span>
+                </div>
+                <div class="ctrl-row">
+                    <span class="ctrl-label">Switch on drops</span>
+                    <input type="checkbox" class="toggle" id="mdBeatReactive">
+                </div>
+            </div>
+            <div class="panel-hint">N next · P previous · R random · B drop switching</div>
+        </div>
+
+        <!-- Spectrum -->
+        <div class="mode-pane" id="spectrumControls" hidden>
+            <div class="panel-section">
+                <div class="section-title">Presets</div>
+                <div class="preset-grid" id="spectrumPresetGrid"></div>
+            </div>
             <div class="panel-section">
                 <div class="section-title">Style</div>
                 <div class="spectrum-grid">
-                    <button class="spectrum-style-btn" data-am-mode="0">▮ Discrete</button>
-                    <button class="spectrum-style-btn" data-am-mode="1">━ Line</button>
-                    <button class="spectrum-style-btn" data-am-mode="2">█ Area Fill</button>
-                    <button class="spectrum-style-btn" data-am-mode="10">█ Octave</button>
+                    <button class="spectrum-style-btn" data-am-mode="0">Discrete</button>
+                    <button class="spectrum-style-btn" data-am-mode="2">Fine bars</button>
+                    <button class="spectrum-style-btn" data-am-mode="6">Wide bars</button>
+                    <button class="spectrum-style-btn" data-am-mode="10">Graph</button>
                 </div>
             </div>
-
             <div class="panel-section">
                 <div class="section-title">Options</div>
                 <div class="ctrl-row">
@@ -435,19 +254,19 @@
                         <option value="classic">Classic</option>
                         <option value="prism">Prism</option>
                         <option value="rainbow">Rainbow</option>
-                        <option value="orangered" selected>Orangered</option>
+                        <option value="orangered">Orangered</option>
                         <option value="steelblue">Steel Blue</option>
                         <option value="sunset">Sunset</option>
                         <option value="neon">Neon</option>
-                        <option value="cyberpunk">Cyberpunk</option>
+                        <option value="cyberpunk" selected>Cyberpunk</option>
                     </select>
                 </div>
                 <div class="ctrl-row">
-                    <span class="ctrl-label">LED Bars</span>
+                    <span class="ctrl-label">LED bars</span>
                     <input type="checkbox" class="toggle" id="amLedBars">
                 </div>
                 <div class="ctrl-row">
-                    <span class="ctrl-label">Lumi Bars</span>
+                    <span class="ctrl-label">Lumi bars</span>
                     <input type="checkbox" class="toggle" id="amLumiBars">
                 </div>
                 <div class="ctrl-row">
@@ -467,87 +286,27 @@
                     <input type="checkbox" class="toggle" id="amReflect" checked>
                 </div>
                 <div class="ctrl-row">
-                    <span class="ctrl-label">Split Layout</span>
+                    <span class="ctrl-label">Split channels</span>
                     <input type="checkbox" class="toggle" id="amSplitLayout">
                 </div>
                 <div class="ctrl-row">
-                    <span class="ctrl-label">Bar Spacing</span>
-                    <input type="range" class="slider" id="amBarSpace" min="0" max="1" value="0.15" step="0.01">
-                    <span class="ctrl-value" id="amBarSpaceVal">0.15</span>
+                    <span class="ctrl-label">Bar spacing</span>
+                    <input type="range" class="slider" id="amBarSpace" min="0" max="0.9" value="0.25" step="0.01">
+                    <span class="ctrl-value" id="amBarSpaceVal">0.25</span>
                 </div>
                 <div class="ctrl-row">
-                    <span class="ctrl-label">Line Width</span>
+                    <span class="ctrl-label">Line width</span>
                     <input type="range" class="slider" id="amLineWidth" min="1" max="5" value="2" step="0.5">
                     <span class="ctrl-value" id="amLineWidthVal">2</span>
                 </div>
                 <div class="ctrl-row">
-                    <span class="ctrl-label">Fill Alpha</span>
-                    <input type="range" class="slider" id="amFillAlpha" min="0" max="1" value="0.2" step="0.05">
-                    <span class="ctrl-value" id="amFillAlphaVal">0.2</span>
-                </div>
-            </div>
-
-            <div class="panel-section">
-                <div class="section-title">Spectrum Presets</div>
-                <div class="preset-grid" id="spectrumPresetGrid"></div>
-            </div>
-        </div>
-
-        <!-- ═══ Milkdrop Controls ═══ -->
-        <div id="milkdropControls">
-            <div class="panel-section">
-                <div class="section-title">Milkdrop Presets</div>
-                <input type="text" class="preset-search" id="mdPresetSearch" placeholder="Search presets...">
-                <div class="milkdrop-meta" id="mdPresetStats">Loading presets...</div>
-                <div class="milkdrop-presets" id="mdPresetList">
-                    <!-- Populated by JS -->
-                </div>
-                <div class="cycle-info">Press N for next • P for previous • B for beat mode</div>
-            </div>
-            <div class="panel-section">
-                <div class="section-title">Quality and Reactivity</div>
-                <div class="ctrl-row">
-                    <span class="ctrl-label">Quality Profile</span>
-                    <select class="select" id="mdQualityProfile">
-                        <option value="ultra">Ultra</option>
-                        <option value="high" selected>High</option>
-                        <option value="balanced">Balanced</option>
-                        <option value="all">All</option>
-                    </select>
-                </div>
-                <div class="ctrl-row">
-                    <span class="ctrl-label">Favorites Only</span>
-                    <input type="checkbox" class="toggle" id="mdFavoritesOnly">
-                </div>
-                <div class="ctrl-row">
-                    <span class="ctrl-label">Beat Reactive</span>
-                    <input type="checkbox" class="toggle" id="mdBeatReactive" checked>
-                </div>
-                <div class="ctrl-row">
-                    <span class="ctrl-label">Beat Sensitivity</span>
-                    <input type="range" class="slider" id="mdBeatSensitivity" min="0.6" max="1.8" value="1.05" step="0.05">
-                    <span class="ctrl-value" id="mdBeatSensitivityVal">1.05</span>
-                </div>
-            </div>
-            <div class="panel-section">
-                <div class="section-title">Cycle and Blend</div>
-                <div class="ctrl-row">
-                    <span class="ctrl-label">Auto-Cycle</span>
-                    <input type="checkbox" class="toggle" id="mdAutoCycle" checked>
-                </div>
-                <div class="ctrl-row">
-                    <span class="ctrl-label">Cycle Time (s)</span>
-                    <input type="range" class="slider" id="mdCycleTime" min="5" max="60" value="5" step="1">
-                    <span class="ctrl-value" id="mdCycleTimeVal">5</span>
-                </div>
-                <div class="ctrl-row">
-                    <span class="ctrl-label">Blend Time (s)</span>
-                    <input type="range" class="slider" id="mdBlendTime" min="0" max="5" value="1.5" step="0.1">
-                    <span class="ctrl-value" id="mdBlendTimeVal">1.5</span>
+                    <span class="ctrl-label">Fill alpha</span>
+                    <input type="range" class="slider" id="amFillAlpha" min="0" max="1" value="0.3" step="0.05">
+                    <span class="ctrl-value" id="amFillAlphaVal">0.3</span>
                 </div>
             </div>
         </div>
-    </div>
+    </aside>
 </div>
 {% endblock %}
 
@@ -557,23 +316,24 @@
         id: {{ track.id }},
         title: "{{ track.title|escapejs }}",
         artist: "{{ track.artist|escapejs }}",
-        duration: {{ track.duration|default:"0" }},
+        album: "{{ track.album|escapejs }}",
+        duration: {{ track.duration|default:"0"|stringformat:"s" }},
         url: "{{ track.audio_url|escapejs }}",
+        cover: "{{ track.cover_url|escapejs }}",
         lyricsUrl: "{% url 'visualizer:api_lyrics_lrc' track.id %}",
+        lyricsStatusUrl: "{% url 'visualizer:api_lyrics' track.id %}",
         previewOnly: {{ track.preview_only|yesno:"true,false" }},
     };
 </script>
 
-<!-- Open-source visualizer libraries (CDN) -->
-<script src="https://cdn.jsdelivr.net/npm/butterchurn@2.6.7/lib/butterchurn.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresets.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresetsExtra.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresetsExtra2.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresetsMD1.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/audiomotion-analyzer@4"></script>
-<script src="https://cdn.jsdelivr.net/npm/liricle@4.2.0/dist/liricle.min.js"></script>
+<!-- Lyric timing engine (Milkdrop + Spectrum libraries load on demand) -->
+<script defer src="https://cdn.jsdelivr.net/npm/liricle@4.2.0/dist/liricle.min.js"></script>
+
 <!-- App scripts -->
-<script src="{% static 'js/presets.js' %}?v=20260318-lyrics-hotfix1"></script>
-<script src="{% static 'js/github-lyric-sync.js' %}?v=20260319-liricle-engine5"></script>
-<script src="{% static 'js/visualizer-engine.js' %}?v=20260319-lyric-sync-engine1"></script>
+<script defer src="{% static 'js/presets.js' %}?v=20261216-taste2"></script>
+<script defer src="{% static 'js/lyrics-display.js' %}?v=20261216-taste2"></script>
+<script defer src="{% static 'js/audio-analyzer.js' %}?v=20261216-taste2"></script>
+<script defer src="{% static 'js/muviz-scenes.js' %}?v=20261216-taste2"></script>
+<script defer src="{% static 'js/muviz-renderer.js' %}?v=20261216-taste2"></script>
+<script defer src="{% static 'js/visualizer-engine.js' %}?v=20261216-taste2"></script>
 {% endblock %}

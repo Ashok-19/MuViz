@@ -1,9 +1,15 @@
 /* ═══════════════════════════════════════════════
    PRESETS — MuViz
-    Curated visual presets + Milkdrop quality scoring
+   Spectrum presets + Milkdrop quality scoring
    ═══════════════════════════════════════════════ */
 
 const SPECTRUM_PRESETS = [
+    {
+        name: 'Prism Bands',
+        mode: 2, gradient: 'cyberpunk', ledBars: false, lumiBars: false,
+        radial: false, mirror: -1, reflexRatio: 0.3, barSpace: 0.25,
+        fillAlpha: 0.3, lineWidth: 2, splitLayout: false,
+    },
     {
         name: 'Midnight Bars',
         mode: 0, gradient: 'orangered', ledBars: false, lumiBars: false,
@@ -36,7 +42,7 @@ const SPECTRUM_PRESETS = [
     },
     {
         name: 'Mirror Wave',
-        mode: 1, gradient: 'steelblue', ledBars: false, lumiBars: false,
+        mode: 10, gradient: 'steelblue', ledBars: false, lumiBars: false,
         radial: false, mirror: -1, reflexRatio: 0.35, barSpace: 0.1,
         fillAlpha: 0.3, lineWidth: 2.5, splitLayout: false,
     },
@@ -48,43 +54,43 @@ const SPECTRUM_PRESETS = [
     },
     {
         name: 'Area Fill',
-        mode: 2, gradient: 'cyberpunk', ledBars: false, lumiBars: false,
+        mode: 10, gradient: 'cyberpunk', ledBars: false, lumiBars: false,
         radial: false, mirror: -1, reflexRatio: 0.3, barSpace: 0.1,
         fillAlpha: 0.6, lineWidth: 2, splitLayout: false,
     },
     {
         name: 'Octave Classic',
-        mode: 10, gradient: 'classic', ledBars: false, lumiBars: false,
+        mode: 6, gradient: 'classic', ledBars: false, lumiBars: false,
         radial: false, mirror: 0, reflexRatio: 0.35, barSpace: 0.15,
         fillAlpha: 0.2, lineWidth: 2, splitLayout: false,
     },
     {
         name: 'Octave Neon',
-        mode: 10, gradient: 'neon', ledBars: true, lumiBars: false,
+        mode: 6, gradient: 'neon', ledBars: true, lumiBars: false,
         radial: false, mirror: 0, reflexRatio: 0.3, barSpace: 0.25,
         fillAlpha: 0.2, lineWidth: 2, splitLayout: false,
     },
     {
         name: 'Aurora Slice',
-        mode: 2, gradient: 'prism', ledBars: false, lumiBars: false,
+        mode: 10, gradient: 'prism', ledBars: false, lumiBars: false,
         radial: true, mirror: 0, reflexRatio: 0.0, barSpace: 0.08,
         fillAlpha: 0.55, lineWidth: 1.5, splitLayout: false,
     },
     {
         name: 'Steel Tunnel',
-        mode: 1, gradient: 'steelblue', ledBars: false, lumiBars: false,
+        mode: 10, gradient: 'steelblue', ledBars: false, lumiBars: false,
         radial: true, mirror: -1, reflexRatio: 0.0, barSpace: 0.12,
         fillAlpha: 0.25, lineWidth: 3.0, splitLayout: false,
     },
     {
         name: 'Pulse Radar',
-        mode: 10, gradient: 'rainbow', ledBars: false, lumiBars: true,
+        mode: 5, gradient: 'rainbow', ledBars: false, lumiBars: true,
         radial: true, mirror: 0, reflexRatio: 0.0, barSpace: 0.2,
         fillAlpha: 0.2, lineWidth: 2.0, splitLayout: false,
     },
     {
         name: 'Cinema Split',
-        mode: 2, gradient: 'sunset', ledBars: false, lumiBars: false,
+        mode: 10, gradient: 'sunset', ledBars: false, lumiBars: false,
         radial: false, mirror: 0, reflexRatio: 0.2, barSpace: 0.12,
         fillAlpha: 0.5, lineWidth: 1.5, splitLayout: true,
     },
@@ -96,13 +102,13 @@ const SPECTRUM_PRESETS = [
     },
     {
         name: 'Glass Wave',
-        mode: 1, gradient: 'classic', ledBars: false, lumiBars: false,
+        mode: 10, gradient: 'classic', ledBars: false, lumiBars: false,
         radial: false, mirror: 1, reflexRatio: 0.45, barSpace: 0.1,
         fillAlpha: 0.35, lineWidth: 2.5, splitLayout: false,
     },
     {
         name: 'Fireline Octave',
-        mode: 10, gradient: 'orangered', ledBars: true, lumiBars: false,
+        mode: 6, gradient: 'orangered', ledBars: true, lumiBars: false,
         radial: false, mirror: 0, reflexRatio: 0.25, barSpace: 0.24,
         fillAlpha: 0.2, lineWidth: 2.0, splitLayout: false,
     },

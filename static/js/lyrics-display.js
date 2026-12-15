@@ -1,5 +1,5 @@
 /*
-    GitHub Lyric Sync Adapter (MuViz)
+    Lyrics display (MuViz) — karaoke line renderer
     Uses the MIT-licensed Liricle project:
     https://github.com/mcanam/liricle
 */
