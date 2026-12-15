@@ -293,9 +293,20 @@
         el.page.style.setProperty('--viz-accent', 'rgb(' + rgb.join(', ') + ')');
     }
 
-    function trackSeed() {
-        const id = Number(TRACK.id) || 0;
-        return Math.abs(Math.sin(id * 12.9898) * 43758.5453) % 1;
+    // Songs without cover art get a curated palette walk of their own: a
+    // start palette and a stride, both hashed from the title, so a song keeps
+    // its colours across re-uploads and two songs rarely walk in step.
+    function trackHash() {
+        let key = String(TRACK.title || '').normalize('NFKC').toLowerCase()
+            .replace(/\.(mp3|m4a|wav|flac|ogg|opus|aac)$/, '')
+            .replace(/[\s\p{P}\p{S}]+/gu, '');
+        if (!key) key = String(TRACK.id || 0);
+        let h = 2166136261;
+        for (let i = 0; i < key.length; i += 1) {
+            h ^= key.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+        }
+        return h >>> 0;
     }
 
     function resolvePaletteColors() {
@@ -312,8 +323,12 @@
                 ? engine.artPalette.alt
                 : engine.artPalette;
         }
-        const base = Math.floor(trackSeed() * curated.length);
-        const pick = curated[(base + engine.paletteCursor) % curated.length];
+        const n = curated.length;
+        const h = trackHash();
+        // Any odd stride is coprime with an even palette count, so the walk
+        // still visits every palette before repeating.
+        const stride = n % 2 === 0 ? 1 + 2 * ((h >>> 8) % (n / 2)) : 1 + ((h >>> 8) % (n - 1));
+        const pick = curated[(h % n + engine.paletteCursor * stride) % n];
         return pick.colors.map(hexToRgb01);
     }
 
