@@ -10,7 +10,7 @@ MuViz is a Django music visualizer: a cinematic WebGL2 engine with six hand-buil
 
 - Upload local audio (single files or a multi-file queue). Title, artist, album, duration and embedded cover art are read from the file's tags.
 - Ingest remote links: SoundCloud, Internet Archive, direct audio URLs (artwork is fetched too).
-- Library on the landing page: recent tracks with covers; click one (or **Play all**) to play the library as a queue.
+- Library on the landing page: recent tracks with covers; click one (or **Play all**) to play the library as a queue. Uploads whose file has gone missing from disk are left out.
 - Full-screen player with three visual modes:
   - **Cinematic** (default): MuViz's own WebGL2 engine with six hand-built scenes.
   - **Milkdrop**: `butterchurn` with a quality-scored preset catalog.
@@ -187,6 +187,8 @@ Player template: `templates/visualizer/player.html`; orchestration: `static/js/v
 - Settings (mode, scene, palette, sensitivity, bloom, quality, volume, lyrics) persist in `localStorage`.
 - Milkdrop and Spectrum libraries are lazy-loaded the first time those modes are opened.
 - Double-click toggles fullscreen.
+- A queued track that fails to load (deleted file, dead link) is skipped after a short notice and the queue keeps playing; a single track that fails says so on screen.
+- Without WebGL2 the player falls back to Spectrum mode and greys out the GPU-only modes.
 
 Keyboard shortcuts:
 
@@ -225,7 +227,17 @@ python manage.py migrate
 python manage.py test
 ```
 
-`python manage.py test visualizer` runs 31 tests (uploads with tag/cover extraction, untagged-file durations, link ingest, library, player, lyrics cache, Range requests incl. 206/416 and path traversal). Tests write media into a temporary directory, never into `media/`.
+`python manage.py test visualizer` runs 32 tests (uploads with tag/cover extraction, untagged-file durations, link ingest, library incl. missing files, player, lyrics cache, Range requests incl. 206/416 and path traversal). Tests write media into a temporary directory, never into `media/`.
+
+### Visual QA sweep
+
+`tools/visual-sweep.js` plays every library song through all six cinematic scenes in headless Chrome (on the real GPU), measures each frame (brightness, coverage, clipping, colourfulness, motion), records console errors per page and writes a contact sheet to `visual-sweep/contact-sheet.png`. With the dev server running:
+
+```bash
+NODE_PATH=$(npm root -g) node tools/visual-sweep.js
+```
+
+It needs Playwright (`npm i -g playwright`) and Google Chrome; see the header of the script for options.
 
 ## Deployment
 

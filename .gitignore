@@ -11,3 +11,4 @@ staticfiles/
 .playwright-mcp/
 research_notes/
 reports/
+visual-sweep/
