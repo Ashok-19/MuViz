@@ -225,7 +225,7 @@ python manage.py migrate
 python manage.py test
 ```
 
-`python manage.py test visualizer` runs 29 tests (uploads with tag/cover extraction, link ingest, library, player, lyrics cache, Range requests incl. 206/416 and path traversal). Tests write media into a temporary directory, never into `media/`.
+`python manage.py test visualizer` runs 31 tests (uploads with tag/cover extraction, untagged-file durations, link ingest, library, player, lyrics cache, Range requests incl. 206/416 and path traversal). Tests write media into a temporary directory, never into `media/`.
 
 ## Deployment
 
@@ -246,6 +246,6 @@ Container startup command runs `collectstatic`, `migrate`, then `gunicorn`.
 ## Troubleshooting
 
 - Upload rejected: check extension/size limits in `muviz/settings.py`.
-- Cinematic mode needs WebGL2 (any current browser). Milkdrop / Spectrum modes load `butterchurn` / `audiomotion-analyzer` from a CDN on first use.
+- Cinematic and Milkdrop modes need WebGL2 (any current browser). Without it the player falls back to Spectrum mode, which only needs a 2D canvas. Milkdrop / Spectrum load `butterchurn` / `audiomotion-analyzer` from a CDN on first use.
 - Lyrics not available: provider may not have track data; app returns `available=false`.
 - Frontend changes not appearing: hard refresh the browser to clear cached static assets.

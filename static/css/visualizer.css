@@ -577,6 +577,8 @@ kbd {
     transition: background var(--duration-fast), color var(--duration-fast);
 }
 .mode-btn:hover { color: var(--chrome-text); }
+.mode-btn:disabled { opacity: .35; cursor: not-allowed; }
+.mode-btn:disabled:hover { color: inherit; }
 .mode-btn.active {
     background: rgba(255, 255, 255, 0.12);
     color: #fff;

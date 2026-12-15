@@ -563,8 +563,10 @@
             });
             engine.milkdrop.connectAudio(audio.source);
         } catch (error) {
-            console.error('Milkdrop init failed:', error);
+            console.warn('Milkdrop init failed:', error);
             engine.milkdrop = null;
+            engine.milkdropFailed = true;
+            if (engine.mode === 'milkdrop') setMode('spectrum', false);
             return null;
         }
 
@@ -921,14 +923,36 @@
     //  MODE SWITCHING
     // ══════════════════════════════════════════════
 
+    // Cinematic and Milkdrop both draw with WebGL2; Spectrum only needs a 2D
+    // canvas, so it is the mode that always works. Probe once and release.
+    function webgl2Available() {
+        if (engine.webgl2 === undefined) {
+            try {
+                const gl = document.createElement('canvas').getContext('webgl2');
+                engine.webgl2 = !!gl;
+                const lose = gl && gl.getExtension('WEBGL_lose_context');
+                if (lose) lose.loseContext();
+            } catch (_) {
+                engine.webgl2 = false;
+            }
+        }
+        return engine.webgl2;
+    }
+
     function setMode(mode, persist = true) {
-        let next = MODES.includes(mode) ? mode : 'cinematic';
-        if (next === 'cinematic' && !initRenderer()) {
-            next = 'milkdrop';
-            showStatus('WebGL2 unavailable — using Milkdrop mode');
+        const wanted = MODES.includes(mode) ? mode : 'cinematic';
+        let next = wanted;
+        if (next === 'cinematic' && !initRenderer()) next = 'milkdrop';
+        if (next === 'milkdrop' && (!webgl2Available() || engine.milkdropFailed)) next = 'spectrum';
+        if (next !== wanted) {
+            showStatus(next === 'spectrum'
+                ? 'WebGL2 is unavailable here, so Spectrum mode is on'
+                : 'Cinematic mode could not start, so Milkdrop is on');
         }
         engine.mode = next;
-        if (persist) {
+        // Save only what the listener chose, never a fallback, so a better
+        // GPU or browser later gets the real choice back.
+        if (persist && next === wanted) {
             settings.mode = next;
             saveSettings();
         }
@@ -1297,8 +1321,13 @@
     }
 
     function bindPanel() {
+        const gpu = webgl2Available();
         document.querySelectorAll('.mode-btn').forEach(btn => {
             btn.addEventListener('click', () => setMode(btn.dataset.mode));
+            if (!gpu && btn.dataset.mode !== 'spectrum') {
+                btn.disabled = true;
+                btn.title = 'Needs WebGL2, which this browser or GPU does not provide';
+            }
         });
 
         // Cinematic
