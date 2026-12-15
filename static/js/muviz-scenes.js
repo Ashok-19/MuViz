@@ -285,7 +285,8 @@ vec3 curtainLayer(vec2 p, float k, float horizon) {
     float rays = noise(vec2(xw * 34., t * 1.5 + k * 9.));
     rays = .25 + .75 * rays * rays;
     // Distinct curtains with dark gaps between them, not a uniform wall.
-    float clump = smoothstep(.45, .8, noise(vec2(xw * .95 - t * .6, k * 4.1)));
+    float clump = smoothstep(.42, .78, noise(vec2(xw * 1.7 - t * .6, k * 4.1)))
+                * (.4 + .6 * smoothstep(.25, .6, noise(vec2(xw * .55 + t * .3, k * 7.7))));
     clump *= .55 + .45 * smoothstep(.3, .7, noise(vec2(xw * 1.9 + t, k * 2.3)));
     float h = clamp(dy / (H * 1.6), 0., 1.);
     vec3 tint = mix(uPal[2], uPal[1], smoothstep(.05, .7, h));
@@ -361,15 +362,16 @@ vec3 scene(vec2 p) {
 
     // Mostly ground; the body colour only where the field folds up,
     // light where folds overlap, highlight in thin veins.
-    vec3 col = uPal[0] * .6;
-    col = mix(col, uPal[1] * .42, smoothstep(.5, .82, f));
-    col = mix(col, uPal[2] * .55, smoothstep(.66, .95, f) * smoothstep(.35, .8, w2.y));
-    float vein = 1. - smoothstep(0., .012, abs(f - .58));
-    col += uPal[3] * vein * (.08 + uMid * .45);
+    vec3 col = uPal[0] * .7;
+    col = mix(col, uPal[1] * .4, smoothstep(.34, .72, f));
+    col = mix(col, uPal[2] * .5, smoothstep(.55, .88, f) * smoothstep(.3, .75, w2.y));
+    // Contour veins where the warped field crosses two levels.
+    float vein = (1. - smoothstep(0., .01, abs(f - .5))) + .6 * (1. - smoothstep(0., .008, abs(f - .68)));
+    col += uPal[3] * vein * (.06 + uMid * .4);
 
     col *= .6 + uEnergy * .45;
     // Centre-weighted: the edges fall away into darkness.
-    col *= smoothstep(.72, .04, r0);
+    col *= smoothstep(.85, .05, r0);
     return col;
 }
 `;
@@ -416,7 +418,7 @@ vec3 scene(vec2 p) {
                 float depthFade = 1. - age * .6;
                 float lit = .6 + .4 * smoothstep(.01, .08, top - base);
                 vec3 lc = mix(uPal[2], uPal[3], .7) * lit * depthFade * (1. + uDrop * .5);
-                col = mix(uPal[0] * .25, lc, hairline(d, .6));
+                col = mix(uPal[0] * .25, lc, hairline(d, .85));
                 break;
             }
         }

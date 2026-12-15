@@ -40,7 +40,7 @@ Design rules the scenes follow (from a research pass over MilkDrop's authoring g
 - **Visuals land when you hear the sound**: features are delayed by the AudioContext output latency (matters most on Bluetooth).
 - **Scene changes follow the music**: on a detected drop, or on a 16-beat phrase boundary once the cycle time is up.
 - **Restrained colour**: role-based palettes (ground, body, light, highlight) instead of hue cycling. Album-art palettes take only the artwork's hues (OKLCH) and assign lightness and chroma by role, so they never turn muddy.
-- **Filmic finish**: energy-conserving bloom (Karis-averaged, no hard threshold), AgX tonemapping (saturated lights roll off to white without hue skew), faint halation, mid-tone grain, ~1.5 px edge aberration, a gentle vignette and triangular dither against banding.
+- **Filmic finish**: energy-conserving bloom (Karis-averaged, no hard threshold), AgX tonemapping (saturated lights roll off to white without hue skew), faint halation, mid-tone grain, ~1 px edge aberration, a gentle vignette and triangular dither against banding.
 - **Light on hardware**: internal render target capped at ~1.6 MP (upscaled), adaptive resolution, ~60 fps cap (30 fps while paused), Milkdrop canvas capped at ~2 MP.
 
 ## Tech Stack

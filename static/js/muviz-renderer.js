@@ -152,8 +152,9 @@ vec3 agx(vec3 v) {
 void main() {
     vec2 uv = vUv;
     vec2 d = uv - .5;
-    // Lateral aberration grows with radius, about 1.5px at the corners.
-    vec2 ca = d * (uAberration * 3. / uRes.x);
+    // Lateral aberration grows with radius, about 1px at the corners, so
+    // hairlines stay clean.
+    vec2 ca = d * (uAberration * 2. / uRes.x);
     vec3 col = vec3(
         texture(uScene, uv + ca).r,
         texture(uScene, uv).g,
