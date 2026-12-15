@@ -137,12 +137,14 @@ http://127.0.0.1:8000/
 
 Defined in `muviz/settings.py`.
 
-- `SECRET_KEY` (required in production)
-- `DEBUG` (default: `True`)
+- `SECRET_KEY` (required whenever `DEBUG` is off; startup refuses without it)
+- `DEBUG` (default: `True` for local development; the Docker image sets `False`)
 - `ALLOWED_HOSTS` (CSV, default: `*`)
 - `DATABASE_URL` (optional, enables non-SQLite DB)
 - `CSRF_TRUSTED_ORIGINS` (CSV)
 - `MEDIA_ROOT` (default: `<BASE_DIR>/media`)
+- `SECURE_COOKIES` (default: on when `DEBUG` is off; set `false` to serve over plain HTTP)
+- `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS` (opt-in; leave off if your host already redirects to HTTPS)
 
 Upload constraints:
 
@@ -229,6 +231,8 @@ python manage.py test
 
 `python manage.py test visualizer` runs 32 tests (uploads with tag/cover extraction, untagged-file durations, link ingest, library incl. missing files, player, lyrics cache, Range requests incl. 206/416 and path traversal). Tests write media into a temporary directory, never into `media/`.
 
+`docs/QA.md` lists every issue found during the rework, the commit that fixed it and how it was checked.
+
 ### Visual QA sweep
 
 `tools/visual-sweep.js` plays every library song through all six cinematic scenes in headless Chrome (on the real GPU), measures each frame (brightness, coverage, clipping, colourfulness, motion), records console errors per page and writes a contact sheet to `visual-sweep/contact-sheet.png`. With the dev server running:
@@ -250,8 +254,10 @@ It needs Playwright (`npm i -g playwright`) and Google Chrome; see the header of
 
 ```bash
 docker build -t muviz .
-docker run -p 8000:8000 muviz
+docker run -p 8000:8000 -e SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')" muviz
 ```
+
+The image runs with `DEBUG=False`. Over plain HTTP (no TLS in front), add `-e SECURE_COOKIES=false`.
 
 Container startup command runs `collectstatic`, `migrate`, then `gunicorn`.
 
