@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from django.core.cache import cache
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
@@ -92,6 +93,25 @@ class UploadApiTests(MediaIsolatedTestCase):
         self.assertIn('/media/covers/', payload['cover'])
         self.assertTrue(payload['cover'].endswith('.jpg'))
 
+    def test_untagged_upload_still_gets_duration(self):
+        import struct
+        import wave
+
+        buffer = io.BytesIO()
+        with wave.open(buffer, 'wb') as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(8000)
+            w.writeframes(struct.pack('<h', 0) * 8000 * 2)  # 2 seconds of silence
+        response = self.client.post(
+            '/api/upload/',
+            {'file': SimpleUploadedFile('untagged.wav', buffer.getvalue(), content_type='audio/wav')},
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload['title'], 'untagged')
+        self.assertAlmostEqual(payload['duration'], 2.0, places=2)
+
     def test_upload_rejects_unsupported_extension(self):
         response = self.client.post(
             '/api/upload/',
@@ -171,6 +191,25 @@ class PlayerPageTests(MediaIsolatedTestCase):
         self.assertContains(response, 'lyrics-display.js')
         self.assertContains(response, 'muviz-renderer.js')
         self.assertContains(response, 'id="muvizCanvas"')
+
+    def test_player_backfills_missing_duration(self):
+        import struct
+        import wave
+
+        buffer = io.BytesIO()
+        with wave.open(buffer, 'wb') as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(8000)
+            w.writeframes(struct.pack('<h', 0) * 8000 * 3)
+        track = Track.objects.create(title='Old upload')
+        track.file.save('old-upload.wav', ContentFile(buffer.getvalue()))
+        self.assertIsNone(track.duration)
+
+        response = self.client.get(f'/play/{track.id}/')
+        self.assertEqual(response.status_code, 200)
+        track.refresh_from_db()
+        self.assertAlmostEqual(track.duration, 3.0, places=2)
 
     def test_missing_track_returns_404(self):
         response = self.client.get('/play/999999/')

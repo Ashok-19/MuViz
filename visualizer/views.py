@@ -30,6 +30,22 @@ def track_payload(track, **extra):
 LIBRARY_SIZE = 24
 
 
+def ensure_track_duration(track):
+    """Read the duration from a local file when it was never stored."""
+    if track.duration or not track.file:
+        return
+    try:
+        import mutagen
+        with track.file.open('rb') as handle:
+            audio = mutagen.File(handle)
+        length = getattr(getattr(audio, 'info', None), 'length', None)
+    except Exception:
+        return
+    if length:
+        track.duration = length
+        track.save(update_fields=['duration'])
+
+
 def index(request):
     """Landing page with upload, link import and the recent library."""
     library = []
@@ -58,8 +74,10 @@ def index(request):
 def player(request, track_id):
     """Visualizer player page."""
     track = get_object_or_404(Track, pk=track_id)
-    # Older uploads predate cover extraction; pick up embedded art lazily.
+    # Older uploads predate cover extraction (and some lost their duration
+    # to a tag-reading bug); fill both in lazily.
     ensure_track_cover(track)
+    ensure_track_duration(track)
     return render(request, 'visualizer/player.html', {
         'track': track,
         'preview_warning': (
@@ -87,7 +105,9 @@ def api_upload(request):
     try:
         import mutagen
         audio = mutagen.File(uploaded_file, easy=True)
-        if audio:
+        # An untagged file is an *empty* mapping (falsy) but still has
+        # stream info, so test for None rather than truthiness.
+        if audio is not None:
             title = (audio.get('title', [title]) or [title])[0] or title
             artist = (audio.get('artist', ['']) or [''])[0]
             album = (audio.get('album', ['']) or [''])[0]
