@@ -285,11 +285,13 @@ vec3 curtainLayer(vec2 p, float k, float horizon) {
     float rays = noise(vec2(xw * 34., t * 1.5 + k * 9.));
     rays = .25 + .75 * rays * rays;
     // Distinct curtains with dark gaps between them, not a uniform wall.
-    float clump = smoothstep(.42, .78, noise(vec2(xw * 1.7 - t * .6, k * 4.1)))
-                * (.4 + .6 * smoothstep(.25, .6, noise(vec2(xw * .55 + t * .3, k * 7.7))));
+    float clump = smoothstep(.36, .74, noise(vec2(xw * 1.7 - t * .6, k * 4.1)))
+                * (.5 + .5 * smoothstep(.25, .6, noise(vec2(xw * .55 + t * .3, k * 7.7))));
     clump *= .55 + .45 * smoothstep(.3, .7, noise(vec2(xw * 1.9 + t, k * 2.3)));
     float h = clamp(dy / (H * 1.6), 0., 1.);
-    vec3 tint = mix(uPal[2], uPal[1], smoothstep(.05, .7, h));
+    // Upper curtain keeps some of the light colour so dark body hues
+    // (deep teal, navy) don't vanish into the sky.
+    vec3 tint = mix(uPal[2], mix(uPal[1], uPal[2], .3), smoothstep(.05, .7, h));
     tint += uPal[3] * .45 * exp(-max(dy, 0.) * 90.);
     return tint * body * rays * clump / (depth * depth * depth);
 }

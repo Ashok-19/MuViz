@@ -865,13 +865,23 @@ void main() {
         _updateCycle(dt, f, playing) {
             if (!playing) return;
             this.sceneTime += dt;
+            // Compare event counters, not one-frame flags: the frame cap skips
+            // frames, and a drop that lands on a skipped frame must not be lost.
+            // Counters update every frame so events never go stale.
+            const drops = f.dropCount || 0;
+            const beats = f.beatCount || 0;
+            const dropped = this._seenDrops !== undefined && drops > this._seenDrops;
+            const lastBeats = this._seenBeats === undefined ? beats : this._seenBeats;
+            this._seenDrops = drops;
+            this._seenBeats = beats;
             if (!this.options.autoCycle || this.nextIndex >= 0) return;
             const due = this.options.cycleSeconds;
             // Change scenes with the music: on a drop (after a short minimum),
             // otherwise on a 16-beat phrase boundary once the time is up.
-            const dropCut = f.isDrop && this.sceneTime > Math.min(12, due * 0.4);
-            const phraseCut = this.sceneTime > due && f.isBeat
-                && (f.bpm === 0 || f.beatCount % 16 === 0);
+            const dropCut = dropped && this.sceneTime > Math.min(12, due * 0.4);
+            const crossedPhrase = Math.floor(beats / 16) > Math.floor(lastBeats / 16);
+            const phraseCut = this.sceneTime > due && beats > lastBeats
+                && (f.bpm === 0 || crossedPhrase);
             if (dropCut || phraseCut || this.sceneTime > due + 16) {
                 this.randomScene();
             }

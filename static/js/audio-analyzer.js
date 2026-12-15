@@ -413,23 +413,45 @@
         // A drop = the energy jumps back after a quieter stretch, with bass.
         _updateSections(dt, live) {
             const f = this._liveF;
+            if (live) this._liveTime = (this._liveTime || 0) + dt;
+            const warm = live && this._liveTime < 3;
             this._eShort += (f.energy - this._eShort) * ease(1 / 1.5, dt);
-            this._eLong += (f.energy - this._eLong) * ease(1 / 12, dt);
-            const target = live ? clamp(this._eShort / Math.max(this._eLong, 0.06), 0.3, 2) : 1;
+            // Warm start: the long average begins at the song's own level, so
+            // loud masters don't read as a "chorus" for their first 20 s.
+            if (warm) this._eLong = this._eShort;
+            else this._eLong += (f.energy - this._eLong) * ease(1 / 12, dt);
+            // Small floor only guards true silence; quiet songs stay near 1.
+            const target = live ? clamp(this._eShort / Math.max(this._eLong, 0.008), 0.5, 2) : 1;
             f.intensity += (target - f.intensity) * ease(2, dt);
 
             // Remember the quietest recent moment (slowly forgets).
             this._intensityLow = Math.min(f.intensity, this._intensityLow + dt * 0.04);
 
-            if (live) this._liveTime = (this._liveTime || 0) + dt;
+            // How long the bass has been missing (builds and breakdowns drop it).
+            if (f.bass < 0.16) {
+                this._bassGone = (this._bassGone || 0) + dt;
+                this._bassBack = 0;
+            } else {
+                this._bassBack = (this._bassBack || 0) + dt;
+            }
+            this._bassGoneMax = Math.max(this._bassGoneMax || 0, this._bassGone || 0);
+            if (this._bassBack > 0.25) this._bassGone = 0;
+
             const sinceDrop = this.clock - this.lastDropTime;
+            // Two ways a drop shows up: the energy returns after a breakdown,
+            // or the bassline slams back after a build (bass gone for 4 s+).
+            const afterBreakdown = this._intensityLow < 0.78 && f.intensity > 1.08 && f.bass > 0.3;
+            const bassReturns = this._bassGoneMax > 4 && f.bass > 0.32;
             // Needs ~8 s of listening first, or the track's start reads as a drop.
-            if (live && this._liveTime > 8 && sinceDrop > 10 && this._intensityLow < 0.78 && f.intensity > 1.08 && f.bass > 0.3) {
+            if (live && this._liveTime > 8 && sinceDrop > 10 && (afterBreakdown || bassReturns)) {
                 this.lastDropTime = this.clock;
                 f.dropCount += 1;
                 f.isDrop = true;
                 this._intensityLow = f.intensity;
+                this._bassGoneMax = 0;
             }
+            // Bass that has been steadily back for 2 s is no longer "returning".
+            if (this._bassBack > 2) this._bassGoneMax = 0;
             f.drop = Math.exp(-(this.clock - this.lastDropTime) * 0.9);
         }
 
