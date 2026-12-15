@@ -295,9 +295,13 @@ vec3 curtainLayer(vec2 p, float k, float horizon) {
     float rays = noise(vec2(xw * 34., t * 1.5 + k * 9.));
     rays = .25 + .75 * rays * rays;
     // Distinct curtains with dark gaps between them, not a uniform wall.
-    float clump = smoothstep(.36, .74, noise(vec2(xw * 1.7 - t * .6, k * 4.1)))
-                * (.5 + .5 * smoothstep(.25, .6, noise(vec2(xw * .55 + t * .3, k * 7.7))));
-    clump *= .55 + .45 * smoothstep(.3, .7, noise(vec2(xw * 1.9 + t, k * 2.3)));
+    // The bright patches evolve (they don't just slide), brightening and
+    // fading the way real aurora pulses, so a dim arrangement never lingers
+    // for long while the curtain shapes keep their slow drift.
+    float tc = uFlow * .09 / depth;
+    float clump = smoothstep(.36, .74, noise(vec2(xw * 1.7 - tc * .5, k * 4.1 + tc * 1.2)))
+                * (.5 + .5 * smoothstep(.25, .6, noise(vec2(xw * .55 + tc * .3, k * 7.7 - tc * .7))));
+    clump *= .55 + .45 * smoothstep(.3, .7, noise(vec2(xw * 1.9 + tc, k * 2.3 + tc * .9)));
     float h = clamp(dy / (H * 1.6), 0., 1.);
     // Upper curtain keeps some of the light colour so dark body hues
     // (deep teal, navy) don't vanish into the sky.
