@@ -259,7 +259,7 @@ vec3 scene(vec2 p) {
     float ring = hairline(ringPx, .75 + near * .9) * visible;
     // A floor bright enough that sparse music (spoken rap, quiet intros)
     // still draws legible rings; loud bands climb towards the highlight.
-    col += pal(.38 + h * .62) * ring * (.34 + h * 1.3 + h * h * 1.3) * fog;
+    col += pal(.5 + h * .5) * ring * (.6 + h * 1.2 + h * h * 1.1) * fog;
 
     // Rails, 12 around, give the walls structure; stronger near the viewer.
     float railCell = fract(a / TAU * 12. + .5);
