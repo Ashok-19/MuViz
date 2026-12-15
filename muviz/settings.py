@@ -3,10 +3,27 @@
 import os
 from pathlib import Path
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-_2rj+@o+i@=2nyvynr_z%!7ro$=89++2)@^-a_0phur7v9_5ew')
-DEBUG = os.getenv('DEBUG', 'True').lower() == 'true'
+
+def env_bool(name, default):
+    value = os.getenv(name)
+    return default if value is None else value.strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+DEBUG = env_bool('DEBUG', True)
+
+# The fallback key is public (it is in this repository), so it is only
+# acceptable for local development. Production must supply its own.
+SECRET_KEY = os.getenv('SECRET_KEY', '').strip()
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            'SECRET_KEY must be set when DEBUG is off, e.g. '
+            'python -c "import secrets; print(secrets.token_urlsafe(50))"'
+        )
+    SECRET_KEY = 'django-insecure-_2rj+@o+i@=2nyvynr_z%!7ro$=89++2)@^-a_0phur7v9_5ew'
 
 allowed_hosts_env = os.getenv('ALLOWED_HOSTS', '*')
 ALLOWED_HOSTS = [host.strip() for host in allowed_hosts_env.split(',') if host.strip()]
@@ -106,6 +123,16 @@ CACHES = {
 }
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Production hardening. Cookies are HTTPS-only once DEBUG is off (set
+# SECURE_COOKIES=false to serve over plain HTTP, e.g. a LAN box). Redirects
+# and HSTS are opt-in because many hosts (Render included) already redirect
+# at their edge, and a careless HSTS value is hard to undo.
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = env_bool('SECURE_COOKIES', not DEBUG)
+SECURE_SSL_REDIRECT = env_bool('SECURE_SSL_REDIRECT', False)
+SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '0') or 0)
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
 
 csrf_trusted_origins_env = os.getenv('CSRF_TRUSTED_ORIGINS', '').strip()
 if csrf_trusted_origins_env:
