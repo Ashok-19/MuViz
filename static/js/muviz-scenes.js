@@ -239,24 +239,34 @@ vec3 scene(vec2 p) {
     float fog = exp(-(z - .5) * .16);
 
     // Rings: evenly spaced in depth, drifting away with the music's clock.
-    float dz = .55;
-    float drift = fract(uFlow * .35);
-    float k = floor((z - .45) / dz - drift + .5);
-    float zk = .45 + (k + drift) * dz;
+    // The nearest ring starts beyond the screen corners (r > 1.1), so rings
+    // sweep in from the edges of any aspect ratio, fast near you and slowing
+    // as they fall towards the vanishing point.
+    float z0 = .17;
+    float dz = .45;
+    float drift = fract(uFlow * .7);
+    float k = floor((z - z0) / dz - drift + .5);
+    float zk = z0 + (k + drift) * dz;
     float rk = .2 / max(zk, .05);
-    float age = clamp((zk - .45) / 9., 0., 1.);
+    float age = clamp((zk - z0) / 9., 0., 1.);
     float h = hist(band * .82, age);
-    float ringPx = abs(r - rk) * uRes.y;
+    // Loud bands push their part of the ring outward a touch.
+    float ringPx = abs(r - rk * (1. + h * .045)) * uRes.y;
     float spacingPx = (.2 / zk - .2 / (zk + dz)) * uRes.y;
-    float visible = smoothstep(2.5, 6., spacingPx) * step(.45, zk);
-    float ring = hairline(ringPx, .75) * visible;
+    float visible = smoothstep(2.5, 6., spacingPx) * step(z0, zk);
+    // Near rings are drawn thicker, as they would be in perspective.
+    float near = clamp(.45 / zk - 1., 0., 2.);
+    float ring = hairline(ringPx, .75 + near * .9) * visible;
     col += pal(.2 + h * .8) * ring * (.16 + h * 1.5 + h * h * 1.6) * fog;
 
-    // Faint rails, 12 around, for structure.
+    // Rails, 12 around, give the walls structure; stronger near the viewer.
     float railCell = fract(a / TAU * 12. + .5);
     float railPx = abs(railCell - .5) / 12. * TAU * r * uRes.y;
     float railSpacing = TAU * r / 12. * uRes.y;
-    col += uPal[1] * hairline(railPx, .5) * smoothstep(6., 14., railSpacing) * .05 * fog;
+    col += uPal[1] * hairline(railPx, .5 + near * .4) * smoothstep(6., 14., railSpacing)
+         * (.045 + .05 * smoothstep(.25, .9, r)) * fog;
+    // The walls catch a little light near you, so the frame never reads empty.
+    col += uPal[1] * .028 * smoothstep(.3, 1.1, r) * (.6 + uEnergy);
 
     // The vanishing point stays dark; a low glow sits around it.
     col *= smoothstep(.0, .1, r);
@@ -391,7 +401,7 @@ float ridge(float x, float age, float fi) {
     float win = smoothstep(1.05, .2, abs(x)) * smoothstep(1.2, .15, ax);
     float h = hist(ax * .42, age);
     float detail = noise(vec2(x * 9. + fi * 3.7, fi * 1.31 + uSeed * 9.)) - .5;
-    return win * (h * .13 + detail * .006 * (.4 + h * 2.));
+    return win * (h * .15 + detail * .006 * (.4 + h * 2.));
 }
 
 vec3 scene(vec2 p) {
@@ -399,12 +409,13 @@ vec3 scene(vec2 p) {
     // Faint backlight behind the plot breathes with the bass.
     col += uPal[1] * .04 * exp(-dot(p - vec2(0., .05), p - vec2(0., .05)) * 7.) * (.6 + uBass);
 
-    float halfW = .3;
+    // Wider on wide screens, never crowding the sides of a narrow one.
+    float halfW = min(.44, uRes.x / uRes.y * .5 - .09);
     float x = p.x / halfW;
-    float spacing = .0125;
-    float base0 = -.3;
+    float spacing = .0142;
+    float base0 = -.36;
     // Skip pixels that no line can reach.
-    if (abs(x) < 1. && p.y < base0 + 45. * spacing + .16) {
+    if (abs(x) < 1. && p.y < base0 + 45. * spacing + .18) {
         for (int i = 0; i < 46; i++) {
             float fi = float(i);
             float age = fi / 45. * .92;
@@ -458,20 +469,30 @@ vec3 scene(vec2 p) {
     float frames = uDt * 60.;
     vec3 col = max(prev * pow(.972, frames) - .002 * frames, 0.);
     col *= mix(.93, 1., smoothstep(0., .22, length(c)));
+    // Trails drift towards the palette's body hue as they age: fresh ink is
+    // light, old echoes take the body colour. Luminance is preserved, so the
+    // drift recolours the trails without draining their energy.
+    vec3 lw = vec3(.2126, .7152, .0722);
+    vec3 bodyHue = uPal[1] / max(dot(uPal[1], lw), 1e-3);
+    col = mix(col, bodyHue * dot(col, lw), min(.02 * frames, .15));
 
     // Inject: a waveform ring, and a fainter counter-rotating inner one.
     float r = length(p);
     float x = abs(atan(p.x, p.y)) / PI;
     float R = .21 + uBass * .03;
     float rw = R + wave(x) * .07 * (.4 + uEnergy);
-    vec3 ink = pal(.55 + .35 * sin(uFlow * .07));
-    col += ink * hairline((r - rw) * uRes.y, .9) * (.25 + uEnergy * .9);
+    vec3 ink = pal(.5 + .22 * sin(uFlow * .07));
+    col += ink * hairline((r - rw) * uRes.y, .9) * (.28 + uEnergy * .95);
     vec2 pr = p * rot(-uFlow * .1);
     float x2 = abs(atan(pr.x, pr.y)) / PI;
     float rw2 = R * .45 + wave(1. - x2) * .03 * (.4 + uEnergy);
     col += uPal[3] * hairline((r - rw2) * uRes.y, .7) * (.08 + uKick * .5);
 
-    return col / (1. + col * .1);
+    // Knee, not a global squash: this output feeds back every frame, so only
+    // the hot pile-ups (> 1.2) are compressed. Ordinary trails decay as set
+    // above, and highlights stay short of the tonemapper's bleaching shoulder.
+    vec3 over = max(col - 1.2, 0.);
+    return col - over + over / (1. + over * .6);
 }
 `;
 
