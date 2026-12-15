@@ -13,6 +13,7 @@ import yt_dlp
 from django.conf import settings
 
 from visualizer.models import Track
+from visualizer.services.artwork import download_artwork, ensure_track_cover, save_track_cover
 
 
 class RemoteAudioError(RuntimeError):
@@ -36,6 +37,7 @@ class ResolvedRemoteTrack:
     request_headers: dict[str, str] = field(default_factory=dict)
     ytdlp_url: str = ''
     preview_only: bool = False
+    artwork_url: str = ''
 
 
 class RemoteAudioService:
@@ -50,11 +52,27 @@ class RemoteAudioService:
         resolved = cls.resolve(normalized_url)
         existing = cls.find_existing_track(resolved)
         if existing and cls.track_is_playable(existing):
-            return existing
+            track = existing
+        elif resolved.ingest_mode == 'stream':
+            track = cls.save_streaming_track(existing, resolved)
+        else:
+            track = cls.save_cached_track(existing, resolved)
 
-        if resolved.ingest_mode == 'stream':
-            return cls.save_streaming_track(existing, resolved)
-        return cls.save_cached_track(existing, resolved)
+        cls.attach_cover(track, resolved)
+        return track
+
+    @classmethod
+    def attach_cover(cls, track: Track, resolved: ResolvedRemoteTrack) -> None:
+        """Best effort: embedded art from the cached file, else the source's artwork URL."""
+        try:
+            if ensure_track_cover(track):
+                return
+            artwork = download_artwork(resolved.artwork_url)
+            if artwork:
+                save_track_cover(track, *artwork)
+        except Exception:
+            # Artwork is decorative; never fail an ingest because of it.
+            pass
 
     @classmethod
     def normalize_url(cls, raw_url: str) -> str:
@@ -102,6 +120,7 @@ class RemoteAudioService:
             ingest_mode='cache',
             ytdlp_url=url,
             preview_only=cls.is_soundcloud_preview_only(info),
+            artwork_url=cls.pick_soundcloud_artwork(info),
         )
 
     @classmethod
@@ -141,6 +160,7 @@ class RemoteAudioService:
             playback_url=audio_url,
             filename_hint=cls.slugify_filename(file_name),
             ingest_mode='stream' if can_stream else 'cache',
+            artwork_url=f'https://archive.org/services/img/{identifier}',
         )
 
     @classmethod
@@ -308,6 +328,18 @@ class RemoteAudioService:
                 return ydl.extract_info(url, download=False)
         except Exception as exc:
             raise RemoteAudioError(f'Failed to resolve the SoundCloud track: {exc}') from exc
+
+    @classmethod
+    def pick_soundcloud_artwork(cls, info: dict) -> str:
+        thumbnails = [t for t in (info.get('thumbnails') or []) if t.get('url')]
+        if thumbnails:
+            def area(thumb):
+                return (thumb.get('width') or 0) * (thumb.get('height') or 0)
+            # Prefer a large square-ish image but avoid multi-megabyte originals.
+            sized = [t for t in thumbnails if 0 < area(t) <= 1000 * 1000]
+            best = max(sized or thumbnails, key=area)
+            return best['url']
+        return info.get('thumbnail') or ''
 
     @classmethod
     def is_soundcloud_preview_only(cls, info: dict) -> bool:

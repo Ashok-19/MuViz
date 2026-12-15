@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass
 
 import requests
+from django.core.cache import cache
 
 
 @dataclass
@@ -15,6 +16,7 @@ class ResolvedLyrics:
 class LyricsService:
     USER_AGENT = 'MuViz/1.0 (+https://github.com/)'
     SYNC_CACHE_PREFIX = '[source:MuViz-synced:'
+    MISS_CACHE_SECONDS = 60 * 30
 
     @classmethod
     def get_for_track(cls, track) -> ResolvedLyrics | None:
@@ -27,10 +29,17 @@ class LyricsService:
         if not title:
             return None
 
+        # Provider lookups are slow; remember misses for a while so repeat
+        # visits (and the availability + LRC endpoint pair) stay fast.
+        miss_key = cls.miss_cache_key(track.id, title, artist)
+        if cache.get(miss_key):
+            return None
+
         resolved = cls.fetch_from_lrclib(title, artist, track.duration)
         if not resolved:
             resolved = cls.fetch_from_syncedlyrics(title, artist, track.duration)
         if not resolved:
+            cache.set(miss_key, True, cls.MISS_CACHE_SECONDS)
             if cached_lrc and not cached_provider:
                 # Drop untrusted historical cache entries that were generated without
                 # provider-verified sync metadata, so they cannot cause drift.
@@ -44,6 +53,18 @@ class LyricsService:
             track.save(update_fields=['lyrics_lrc'])
 
         return ResolvedLyrics(lrc=marked_lrc, synced=True, provider=resolved.provider)
+
+    @classmethod
+    def miss_cache_key(cls, track_id, title: str, artist: str) -> str:
+        digest = cls.normalized_text(f'{title}|{artist}').replace(' ', '-')[:120]
+        return f'muviz:lyrics-miss:{track_id}:{digest}'
+
+    @classmethod
+    def strip_cache_marker(cls, lrc: str) -> str:
+        lines = (lrc or '').strip().splitlines()
+        if lines and lines[0].strip().startswith(cls.SYNC_CACHE_PREFIX):
+            lines = lines[1:]
+        return '\n'.join(lines).strip()
 
     @classmethod
     def read_cached_synced_provider(cls, lrc: str) -> str | None:

@@ -5,3 +5,9 @@ __pycache__/
 .env
 *.log
 document/
+.venv/
+venv/
+staticfiles/
+.playwright-mcp/
+research_notes/
+reports/

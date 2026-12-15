@@ -24,6 +24,7 @@ class Track(models.Model):
     mime_type = models.CharField(max_length=50, blank=True, default='')
     lyrics_lrc = models.TextField(blank=True, default='', help_text='Cached LRC synced lyrics')
     preview_only = models.BooleanField(default=False)
+    cover = models.FileField(upload_to='covers/', blank=True, default='')
 
     class Meta:
         ordering = ['-created_at']
@@ -38,6 +39,10 @@ class Track(models.Model):
         if self.file:
             return self.file.url
         return ''
+
+    @property
+    def cover_url(self):
+        return self.cover.url if self.cover else ''
 
     @property
     def has_audio_source(self):

@@ -441,81 +441,41 @@
         });
     }
 
-    // ── Preview Animations ────────────────────────
-    function animatePreviews() {
-        const cards = document.querySelectorAll('.preview-card canvas');
-        cards.forEach(canvas => {
-            const ctx = canvas.getContext('2d');
-            const rect = canvas.parentElement.getBoundingClientRect();
-            canvas.width = rect.width * 2;
-            canvas.height = rect.height * 2;
-            ctx.scale(2, 2);
-            const w = rect.width, h = rect.height;
-            const type = canvas.parentElement.dataset.viz;
+    // ── Library ───────────────────────────────────
+    // Clicking a card (or Play all) turns the library into the play queue,
+    // so next/previous and auto-advance work from the landing page too.
+    const libraryGrid = document.getElementById('libraryGrid');
+    const playAllBtn = document.getElementById('playAllBtn');
+    const libraryDataEl = document.getElementById('libraryData');
+    let library = [];
+    try {
+        library = libraryDataEl ? JSON.parse(libraryDataEl.textContent) : [];
+    } catch (_) {
+        library = [];
+    }
 
-            function draw(t) {
-                ctx.clearRect(0, 0, w, h);
+    function startLibraryAt(index) {
+        const target = library[index];
+        if (!target) return;
+        persistQueue(library, { append: false });
+        try {
+            sessionStorage.setItem('muviz-autoplay', String(target.id));
+        } catch (_) {
+            // Autoplay is best effort; the player splash covers the rest.
+        }
+        window.location.href = '/play/' + target.id + '/';
+    }
 
-                if (type === 'bars') {
-                    const bars = 12;
-                    const bw = w / (bars * 2);
-                    for (let i = 0; i < bars; i++) {
-                        const val = (Math.sin(t * 0.003 + i * 0.5) + 1) * 0.5;
-                        const bh = val * h * 0.6;
-                        const x = (w - bars * bw * 2) / 2 + i * bw * 2;
-                        const gradient = ctx.createLinearGradient(0, h, 0, h - bh);
-                        gradient.addColorStop(0, '#C15F3C');
-                        gradient.addColorStop(1, '#F59E0B');
-                        ctx.fillStyle = gradient;
-                        ctx.beginPath();
-                        ctx.roundRect(x, h - bh, bw, bh, 2);
-                        ctx.fill();
-                    }
-                } else if (type === 'waveform') {
-                    ctx.beginPath();
-                    ctx.strokeStyle = '#C15F3C';
-                    ctx.lineWidth = 2;
-                    for (let x = 0; x < w; x++) {
-                        const y = h / 2 + Math.sin(x * 0.05 + t * 0.004) * h * 0.25
-                            + Math.sin(x * 0.02 + t * 0.002) * h * 0.1;
-                        x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-                    }
-                    ctx.stroke();
-                } else if (type === 'circular') {
-                    const cx = w / 2, cy = h / 2, r = Math.min(w, h) * 0.25;
-                    const segs = 32;
-                    for (let i = 0; i < segs; i++) {
-                        const angle = (i / segs) * Math.PI * 2 - Math.PI / 2;
-                        const val = (Math.sin(t * 0.003 + i * 0.4) + 1) * 0.5;
-                        const len = r + val * r * 0.6;
-                        const x1 = cx + Math.cos(angle) * r;
-                        const y1 = cy + Math.sin(angle) * r;
-                        const x2 = cx + Math.cos(angle) * len;
-                        const y2 = cy + Math.sin(angle) * len;
-                        ctx.beginPath();
-                        ctx.moveTo(x1, y1);
-                        ctx.lineTo(x2, y2);
-                        ctx.strokeStyle = `hsl(${(i / segs) * 360}, 70%, 60%)`;
-                        ctx.lineWidth = 2;
-                        ctx.stroke();
-                    }
-                } else if (type === 'particles') {
-                    for (let i = 0; i < 40; i++) {
-                        const px = (Math.sin(t * 0.001 + i * 1.3) + 1) * 0.5 * w;
-                        const py = (Math.cos(t * 0.0015 + i * 0.8) + 1) * 0.5 * h;
-                        const s = 1.5 + Math.sin(t * 0.005 + i) * 1;
-                        ctx.beginPath();
-                        ctx.arc(px, py, s, 0, Math.PI * 2);
-                        ctx.fillStyle = `hsla(${(i * 9) % 360}, 70%, 70%, 0.8)`;
-                        ctx.fill();
-                    }
-                }
-
-                requestAnimationFrame(draw);
-            }
-            requestAnimationFrame(draw);
+    if (libraryGrid && library.length) {
+        libraryGrid.addEventListener('click', e => {
+            const card = e.target.closest('.library-card');
+            if (!card || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+            e.preventDefault();
+            startLibraryAt(Number(card.dataset.index));
         });
     }
 
-    animatePreviews();
+    if (playAllBtn) {
+        playAllBtn.addEventListener('click', () => startLibraryAt(0));
+    }
 })();

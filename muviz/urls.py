@@ -1,22 +1,18 @@
-from django.contrib import admin
-from django.urls import path, include, re_path
 from django.conf import settings
-from django.conf.urls.static import static
-from django.views.static import serve
+from django.contrib import admin
+from django.urls import include, path, re_path
+
+from visualizer.media import serve_media
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('visualizer.urls')),
 ]
 
-# In serverless deployments (e.g., Vercel), static/media routing may not be
-# handled by a separate web server. Keep these URL mappings available so Django
-# can serve bundled static assets directly.
-urlpatterns += static(settings.STATIC_URL, document_root=settings.BASE_DIR / 'static')
-urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
-
-# Uploaded audio must remain reachable even when DEBUG=False, otherwise the
-# player receives a /media URL that 404s and playback controls never update.
+# Uploaded audio must stay reachable when DEBUG=False, and the browser needs
+# HTTP Range support to seek, so media goes through a range-aware view.
+# Static files are served by WhiteNoise (see settings).
+media_prefix = settings.MEDIA_URL.strip('/')
 urlpatterns += [
-    re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
+    re_path(rf'^{media_prefix}/(?P<path>.+)$', serve_media, name='media'),
 ]

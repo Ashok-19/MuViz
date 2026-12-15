@@ -1,28 +1,67 @@
-import os
 import json
 import mimetypes
-from django.shortcuts import redirect, render, get_object_or_404
-from django.http import HttpResponse, JsonResponse
-from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST, require_GET
+import os
 
-from .models import Track, Preset
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET, require_POST
+
 from .forms import AudioUploadForm, MusicLinkForm
+from .models import Preset, Track
 from .services import LyricsService, RemoteAudioError, RemoteAudioService
+from .services.artwork import ensure_track_cover, extract_embedded_artwork, save_track_cover
+
+
+def track_payload(track, **extra):
+    payload = {
+        'id': track.id,
+        'title': track.title,
+        'artist': track.artist,
+        'duration': track.duration,
+        'url': track.audio_url,
+        'cover': track.cover_url,
+        'source': track.source,
+    }
+    payload.update(extra)
+    return payload
+
+
+LIBRARY_SIZE = 24
 
 
 def index(request):
-    """Landing page."""
-    return render(request, 'visualizer/index.html')
+    """Landing page with upload, link import and the recent library."""
+    library = []
+    seen = set()
+    # Re-uploads of the same song create new rows; show each song once.
+    for t in Track.objects.exclude(file='', playback_url='')[:LIBRARY_SIZE * 4]:
+        title, artist = LyricsService.infer_title_artist(t.title, t.artist)
+        title = title or t.title
+        key = (title.casefold(), artist.casefold())
+        if key in seen:
+            continue
+        seen.add(key)
+        library.append({
+            'id': t.id,
+            'title': title,
+            'artist': artist,
+            'source': t.source,
+            'cover': t.cover_url,
+            'hue': sum(map(ord, title)) * 37 % 360,
+        })
+        if len(library) >= LIBRARY_SIZE:
+            break
+    return render(request, 'visualizer/index.html', {'library': library})
 
 
 def player(request, track_id):
     """Visualizer player page."""
     track = get_object_or_404(Track, pk=track_id)
-    presets = Preset.objects.all()
+    # Older uploads predate cover extraction; pick up embedded art lazily.
+    ensure_track_cover(track)
     return render(request, 'visualizer/player.html', {
         'track': track,
-        'presets': presets,
         'preview_warning': (
             'Preview only: this source exposes a short sample, so playback may stop early.'
             if track.preview_only else ''
@@ -43,37 +82,37 @@ def api_upload(request):
     # Extract metadata via mutagen
     title = os.path.splitext(uploaded_file.name)[0]
     artist = ''
+    album = ''
     duration = None
     try:
         import mutagen
         audio = mutagen.File(uploaded_file, easy=True)
         if audio:
-            title = (audio.get('title', [title]) or [title])[0]
+            title = (audio.get('title', [title]) or [title])[0] or title
             artist = (audio.get('artist', ['']) or [''])[0]
-            duration = audio.info.length if hasattr(audio, 'info') else None
-        uploaded_file.seek(0)
+            album = (audio.get('album', ['']) or [''])[0]
+            duration = audio.info.length if getattr(audio, 'info', None) else None
     except Exception:
+        pass
+    finally:
         uploaded_file.seek(0)
 
+    artwork = extract_embedded_artwork(uploaded_file)
+
     track = Track.objects.create(
-        title=title,
-        artist=artist,
+        title=title[:255],
+        artist=artist[:255],
+        album=album[:255],
         duration=duration,
         file=uploaded_file,
         source='upload',
         file_size=uploaded_file.size,
-        mime_type=mimetypes.guess_type(uploaded_file.name)[0] or '',
+        mime_type=(mimetypes.guess_type(uploaded_file.name)[0] or '')[:50],
     )
+    if artwork:
+        save_track_cover(track, *artwork)
 
-    return JsonResponse({
-        'id': track.id,
-        'title': track.title,
-        'artist': track.artist,
-        'duration': track.duration,
-        'url': track.audio_url,
-        'source': track.source,
-        'streamed': False,
-    })
+    return JsonResponse(track_payload(track, streamed=False))
 
 
 @csrf_exempt
@@ -95,26 +134,18 @@ def api_link(request):
     try:
         track = RemoteAudioService.ingest(form.cleaned_data['url'])
     except RemoteAudioError as exc:
-        accepts_json = 'application/json' in request.headers.get('Accept', '')
-        if request.content_type and 'application/json' in request.content_type or accepts_json:
-            return JsonResponse({'error': str(exc)}, status=400)
         return JsonResponse({'error': str(exc)}, status=400)
 
     accepts_json = 'application/json' in request.headers.get('Accept', '')
-    wants_json = (request.content_type and 'application/json' in request.content_type) or accepts_json
+    wants_json = bool(request.content_type and 'application/json' in request.content_type) or accepts_json
     if not wants_json:
         return redirect('visualizer:player', track_id=track.id)
 
-    return JsonResponse({
-        'id': track.id,
-        'title': track.title,
-        'artist': track.artist,
-        'duration': track.duration,
-        'url': track.audio_url,
-        'source': track.source,
-        'streamed': bool(track.playback_url),
-        'preview_only': track.preview_only,
-    })
+    return JsonResponse(track_payload(
+        track,
+        streamed=bool(track.playback_url),
+        preview_only=track.preview_only,
+    ))
 
 
 @require_GET
@@ -168,6 +199,9 @@ def api_lyrics_lrc(request, track_id):
     """Return normalized timed LRC for the lyric visualizer."""
     track = get_object_or_404(Track, pk=track_id)
     resolved = LyricsService.get_for_track(track)
-    if not resolved or not resolved.lrc:
-        return HttpResponse('No lyrics found', status=404, content_type='text/plain; charset=utf-8')
-    return HttpResponse(resolved.lrc, content_type='text/plain; charset=utf-8')
+    lrc = LyricsService.strip_cache_marker(resolved.lrc) if resolved else ''
+    if not lrc:
+        # 204 rather than 404: "no lyrics" is a normal outcome, and the
+        # player treats an empty body as missing without a console error.
+        return HttpResponse(status=204)
+    return HttpResponse(lrc, content_type='text/plain; charset=utf-8')
