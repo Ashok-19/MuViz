@@ -10,10 +10,10 @@
 //
 // Env: BASE (default http://127.0.0.1:8000), SONGS (comma ids; default: the
 // landing-page library), SCENES (default 0-5), SEEK (fraction of the song to
-// start at, default 0.38), LIMIT (max songs), OUT (default visual-sweep/). Stops early if free
+// start at, default 0.38, always leaving 35 s of song), LIMIT (max songs), OUT (default visual-sweep/). Stops early if free
 // memory drops below 2 GB. Flags in the sheet: DARK, EMPTY, BLOWN, STATIC.
-// Line-art scenes (Tunnel, Ridgeline) are thin lines on black by design, so
-// DARK/EMPTY there is expected; judge them by eye.
+// Thin-line scenes (Tunnel, Ridgeline) are judged by peak brightness, not
+// coverage: DARK/EMPTY only fire when nothing in the frame is bright.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const BASE = process.env.BASE || 'http://127.0.0.1:8000';
@@ -46,7 +46,8 @@ const HOOK = () => {
       }
       mrg /= n; myb /= n;
       const colorful = Math.sqrt(Math.max(0, srg / n - mrg * mrg) + Math.max(0, syb / n - myb * myb)) + 0.3 * Math.sqrt(mrg * mrg + myb * myb);
-      g.frames.push({ meanL: sl / n, coverage: cov / n, clip: clip / n, colorful, lum, url: g.frames.length === 0 ? c2.toDataURL('image/jpeg', 0.82) : null });
+      const sorted = Float32Array.from(lum).sort();
+      g.frames.push({ meanL: sl / n, peak: sorted[Math.floor(n * 0.99)], coverage: cov / n, clip: clip / n, colorful, lum, url: g.frames.length === 0 ? c2.toDataURL('image/jpeg', 0.82) : null });
       if (g.frames.length >= 2) g.done = true;
     }
     return out;
@@ -73,7 +74,7 @@ const HOOK = () => {
     const title = (await page.title()).replace(/ — MuViz$/, '');
     await page.getByRole('button', { name: 'Start playback' }).click();
     await page.waitForFunction(() => { const a = document.querySelector('audio'); return a && a.duration > 0 && !a.paused; }, null, { timeout: 15000 });
-    const info = await page.evaluate((seek) => { const a = document.querySelector('audio'); a.currentTime = a.duration * seek; const gl = window.__muviz.engine.renderer.gl; const ext = gl.getExtension('WEBGL_debug_renderer_info'); return { dur: a.duration, gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '?' }; }, SEEK);
+    const info = await page.evaluate((seek) => { const a = document.querySelector('audio'); a.currentTime = Math.max(0, Math.min(a.duration * seek, a.duration - 35)); const gl = window.__muviz.engine.renderer.gl; const ext = gl.getExtension('WEBGL_debug_renderer_info'); return { dur: a.duration, gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '?' }; }, SEEK);
     await page.evaluate(HOOK);
     await page.waitForTimeout(5000);
     const row = { id, title, dur: Math.round(info.dur), gpu: info.gpu, scenes: [] };
@@ -89,7 +90,7 @@ const HOOK = () => {
         const r = window.__muviz.engine.renderer; const f = window.__muviz.analyzer.features;
         const [a, b] = window.__grab.frames; let motion = 0;
         for (let i = 0; i < a.lum.length; i++) motion += Math.abs(a.lum[i] - b.lum[i]);
-        return { scene: r.scenes[r.sceneIndex].name, meanL: a.meanL, coverage: a.coverage, clip: a.clip, colorful: a.colorful, motion: motion / a.lum.length, url: a.url, energy: f.energy, bass: f.bass, bpm: f.bpm };
+        return { scene: r.scenes[r.sceneIndex].name, meanL: a.meanL, peak: a.peak, coverage: a.coverage, clip: a.clip, colorful: a.colorful, motion: motion / a.lum.length, url: a.url, energy: f.energy, bass: f.bass, bpm: f.bpm };
       });
       fs.writeFileSync(`${OUT}/${id}-${s}.jpg`, Buffer.from(m.url.split(',')[1], 'base64'));
       delete m.url;
@@ -98,15 +99,18 @@ const HOOK = () => {
     row.errors = errors.filter(e => !/favicon/i.test(e));
     row.secs = ((Date.now() - t0) / 1000).toFixed(0);
     results.push(row);
-    console.log(`${id} ${title.slice(0, 40)} | ${row.secs}s | mem ${memMB().toFixed(0)}MB | errors ${row.errors.length} | ` + row.scenes.map(x => `${x.scene}:L${x.meanL.toFixed(2)} c${x.coverage.toFixed(2)} m${x.motion.toFixed(3)}`).join(' '));
+    console.log(`${id} ${title.slice(0, 40)} | ${row.secs}s | mem ${memMB().toFixed(0)}MB | errors ${row.errors.length} | ` + row.scenes.map(x => `${x.scene}:L${x.meanL.toFixed(2)} pk${x.peak.toFixed(2)} c${x.coverage.toFixed(2)} m${x.motion.toFixed(3)}`).join(' '));
   }
   fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 1));
   await page.evaluate(() => document.querySelector('audio') && document.querySelector('audio').pause());
   // Contact sheet: rows = songs, columns = scenes.
   const names = results[0] ? results[0].scenes.map(s => s.scene) : [];
   const cell = (id, s, m) => {
-    const flag = [m.meanL < 0.035 && 'DARK', m.coverage < 0.08 && 'EMPTY', m.clip > 0.04 && 'BLOWN', m.motion < 0.003 && 'STATIC'].filter(Boolean).join(' ');
-    return `<td><img src="data:image/jpeg;base64,${fs.readFileSync(`${OUT}/${id}-${s}.jpg`).toString('base64')}"><div class="m${flag ? ' bad' : ''}">L${m.meanL.toFixed(2)} cov${(m.coverage * 100).toFixed(0)}% mot${(m.motion * 1000).toFixed(0)} ${flag}</div></td>`;
+    // Thin-line scenes are mostly black by design: only flag a frame dark or
+    // empty when nothing in it is bright (peak = 99th-percentile luminance).
+    const faint = m.peak < 0.25;
+    const flag = [m.meanL < 0.035 && faint && 'DARK', m.coverage < 0.08 && faint && 'EMPTY', m.clip > 0.04 && 'BLOWN', m.motion < 0.003 && 'STATIC'].filter(Boolean).join(' ');
+    return `<td><img src="data:image/jpeg;base64,${fs.readFileSync(`${OUT}/${id}-${s}.jpg`).toString('base64')}"><div class="m${flag ? ' bad' : ''}">L${m.meanL.toFixed(2)} pk${m.peak.toFixed(2)} cov${(m.coverage * 100).toFixed(0)}% mot${(m.motion * 1000).toFixed(0)} ${flag}</div></td>`;
   };
   const html = `<html><body style="margin:0;background:#111;color:#ccc;font:11px system-ui"><table style="border-spacing:4px"><tr><th></th>${names.map(n => `<th>${n}</th>`).join('')}</tr>` +
     results.map(r => `<tr><th style="width:120px;text-align:left;font-weight:500">${r.id} ${r.title.slice(0, 34)}</th>${r.scenes.map((m, k) => cell(r.id, SCENES[k], m)).join('')}</tr>`).join('') +
