@@ -12,8 +12,9 @@
 // landing-page library), SCENES (default 0-5), SEEK (fraction of the song to
 // start at, default 0.38, always leaving 35 s of song), LIMIT (max songs), OUT (default visual-sweep/). Stops early if free
 // memory drops below 2 GB. Flags in the sheet: DARK, EMPTY, BLOWN, STATIC.
-// Thin-line scenes (Tunnel, Ridgeline) are judged by peak brightness, not
-// coverage: DARK/EMPTY only fire when nothing in the frame is bright.
+// Thin-line scenes (Tunnel, Ridgeline) are judged by peak brightness (99th
+// percentile at full render resolution), not coverage: DARK/EMPTY only fire
+// when nothing in the frame is bright.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const BASE = process.env.BASE || 'http://127.0.0.1:8000';
@@ -28,6 +29,20 @@ const HOOK = () => {
   const r = window.__muviz.engine.renderer;
   const c2 = document.createElement('canvas'); c2.width = 320; c2.height = 180;
   const x2 = c2.getContext('2d', { willReadFrequently: true });
+  // Peak brightness is read at full render resolution: a thumbnail averages a
+  // 1-2 px line with the black around it and badly under-reports line art.
+  const c3 = document.createElement('canvas');
+  const x3 = c3.getContext('2d', { willReadFrequently: true });
+  const fullPeak = () => {
+    c3.width = r.canvas.width; c3.height = r.canvas.height;
+    x3.drawImage(r.canvas, 0, 0);
+    const d = x3.getImageData(0, 0, c3.width, c3.height).data;
+    const hist = new Uint32Array(256); const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) hist[Math.round(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2])]++;
+    let acc = 0; const target = n * 0.99;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= target) return v / 255; }
+    return 1;
+  };
   window.__grab = null;
   const orig = r._render.bind(r);
   r._render = function (dt, f) {
@@ -46,8 +61,7 @@ const HOOK = () => {
       }
       mrg /= n; myb /= n;
       const colorful = Math.sqrt(Math.max(0, srg / n - mrg * mrg) + Math.max(0, syb / n - myb * myb)) + 0.3 * Math.sqrt(mrg * mrg + myb * myb);
-      const sorted = Float32Array.from(lum).sort();
-      g.frames.push({ meanL: sl / n, peak: sorted[Math.floor(n * 0.99)], coverage: cov / n, clip: clip / n, colorful, lum, url: g.frames.length === 0 ? c2.toDataURL('image/jpeg', 0.82) : null });
+      g.frames.push({ meanL: sl / n, peak: g.frames.length === 0 ? fullPeak() : 0, coverage: cov / n, clip: clip / n, colorful, lum, url: g.frames.length === 0 ? c2.toDataURL('image/jpeg', 0.82) : null });
       if (g.frames.length >= 2) g.done = true;
     }
     return out;
