@@ -211,6 +211,18 @@ class PlayerPageTests(MediaIsolatedTestCase):
         track.refresh_from_db()
         self.assertAlmostEqual(track.duration, 3.0, places=2)
 
+    def test_library_hides_uploads_whose_file_is_gone(self):
+        kept = Track.objects.create(title='Still here')
+        kept.file.save('still-here.mp3', ContentFile(b'ID3' + b'\x00' * 64))
+        gone = Track.objects.create(title='Deleted from disk')
+        gone.file.name = 'tracks/deleted-from-disk.mp3'
+        gone.save()
+
+        response = self.client.get('/')
+        ids = [item['id'] for item in response.context['library']]
+        self.assertIn(kept.id, ids)
+        self.assertNotIn(gone.id, ids)
+
     def test_missing_track_returns_404(self):
         response = self.client.get('/play/999999/')
         self.assertEqual(response.status_code, 404)

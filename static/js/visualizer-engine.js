@@ -1103,6 +1103,29 @@
         queue.tracks = tracks;
         queue.index = index;
         queue.active = index >= 0 && tracks.length > 1;
+        // Did the queue bring us here mid-session? (Read before tryAutoplay clears it.)
+        try {
+            queue.continuing = window.sessionStorage.getItem(AUTOPLAY_KEY) === String(TRACK.id);
+        } catch (_) {
+            queue.continuing = false;
+        }
+    }
+
+    // In a queue, one track that fails to load (deleted file, dead link)
+    // must not stall the session: say so briefly and move on, still playing.
+    function skipDeadTrack() {
+        const target = queue.active && queue.tracks[queue.index + 1];
+        if (!target) return false;
+        showStatus('This track could not be loaded, skipping to the next one', 2600);
+        window.setTimeout(() => {
+            try {
+                if (queue.continuing || !audioEl.paused) window.sessionStorage.setItem(AUTOPLAY_KEY, String(target.id));
+            } catch (_) {
+                // Without storage the next track simply waits for a click.
+            }
+            window.location.href = '/play/' + target.id + '/';
+        }, 2200);
+        return true;
     }
 
     function updateQueueUI() {
@@ -1465,10 +1488,24 @@
         ['loadedmetadata', 'durationchange', 'timeupdate', 'seeked'].forEach(name => {
             audioEl.addEventListener(name, syncTimeUI);
         });
-        audioEl.addEventListener('error', () => {
+        // A failing <source> child fires 'error' on itself, not on <audio>
+        // (audio.error stays null), so listen on the last source as well.
+        let loadFailed = false;
+        const onLoadError = () => {
+            if (loadFailed) return;
+            loadFailed = true;
+            if (skipDeadTrack()) return;
             showStatus('This audio source could not be loaded', 6000);
             if (el.splashHint) el.splashHint.textContent = 'Audio failed to load. Go back and try another file or link.';
-        });
+        };
+        audioEl.addEventListener('error', onLoadError);
+        const sources = audioEl.querySelectorAll('source');
+        if (sources.length) sources[sources.length - 1].addEventListener('error', onLoadError);
+        // A fast 404 can fail before this script runs; its trace is a media
+        // element with no usable source and nothing loaded.
+        window.setTimeout(() => {
+            if (audioEl.networkState === HTMLMediaElement.NETWORK_NO_SOURCE && audioEl.readyState === 0) onLoadError();
+        }, 1200);
 
         document.addEventListener('fullscreenchange', () => {
             const fs = !!document.fullscreenElement;

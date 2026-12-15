@@ -52,6 +52,10 @@ def index(request):
     seen = set()
     # Re-uploads of the same song create new rows; show each song once.
     for t in Track.objects.exclude(file='', playback_url='')[:LIBRARY_SIZE * 4]:
+        # An upload whose file was deleted from disk would only open a dead
+        # player; leave it out (streams are checked when they play).
+        if t.file and not t.playback_url and not t.file.storage.exists(t.file.name):
+            continue
         title, artist = LyricsService.infer_title_artist(t.title, t.artist)
         title = title or t.title
         key = (title.casefold(), artist.casefold())
