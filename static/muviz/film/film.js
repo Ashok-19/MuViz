@@ -44,7 +44,7 @@ export class Film {
     this.peakE = Math.max(...P.map(p => p.e));
   }
   placeAt(t) { const P = this.places; let i = 0; while (i + 1 < P.length && P[i + 1].a <= t) i++; return P[i]; }
-  curve(name, t) { const a = this.map.curves[name], x = clamp(t * this.map.rate, 0, a.length - 1.001), i = x | 0; return a[i] * (1 - x + i) + a[i + 1] * (x - i); }
+  curve(name, t) { const a = this.map.curves[name], x = clamp(t * this.map.rate, 0, Math.max(0, a.length - 1.001)), i = x | 0; return a[i] * (1 - x + i) + (a[i + 1] ?? a[i]) * (x - i); }
   /** How far you have come at every moment. Kicks push, drops launch, breakdowns drift. */
   travel() {
     const n = this.n = Math.ceil((this.dur + 12) * HZ), S = this.S = new Float32Array(n), E = this.E = new Float32Array(n), V = this.V = new Float32Array(n), [lo, hi] = this.set.pace, tempo = clamp((this.map.bpm - 70) / 90) * .3 + .85; let v = lo * .6, s = 0, e = 0, boost = 0;

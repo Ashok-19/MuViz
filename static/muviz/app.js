@@ -1,9 +1,5 @@
 // The player. Add a song, it plays, and the screen belongs to the music.
-import { Stage } from './film/stage.js';
-import { Film } from './film/film.js';
-import { dream } from './film/dream.js';
-import { pack, browserRaster } from './film/letters.js';
-import { SongEar, LiveEar, IdleEar } from './listen.js';
+import { LiveEar } from './listen.js';
 import { PALETTES } from './palettes.js';
 import { readTags, aacFromMp4, isMp4 } from './tags.js';
 import * as store from './store.js';
@@ -11,50 +7,42 @@ import * as store from './store.js';
 const $ = id => document.getElementById(id), body = document.body, server = body.dataset.server === '1', MAP_V = 3;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(pointer: coarse)').matches;
 const audio = new Audio(); audio.preload = 'auto'; audio.playsInline = true;
-let engine = null, show = null, ear = new IdleEar(), songs = [], now = null, map = null, token = 0, url = null, clock = 0, fade = 0, quietAt = 0, last = 0, lines = null, wake = null, ctx = null, tap = null;
+let ear = null, songs = [], now = null, map = null, token = 0, url = null, clock = 0, quietAt = 0, last = 0, lines = null, wake = null, ctx = null, tap = null;
 
 // ── Picture ──
-const raster = browserRaster(), typeset = (words, o) => pack(words, raster, o); let home = null;
-const canvas = $('stage');
-function startEngine() {
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
-  if (!gl) { engine = null; return false; }
-  size(); engine = new Stage(gl, { pixels: phone ? 420000 : 950000, lamps: phone ? 10 : 18, calm }); engine.show(home || welcome()); return true;
+// The painter works in a thread of its own where the browser can do that, and on this page where it can't.
+let canvas = $('stage'), filming = false, made = null, post = null, painter = null, handed = false, seen = [2, 2];
+const opt = { pixels: phone ? 420000 : 950000, lamps: phone ? 10 : 18, calm }, sorry = 'This browser cannot draw the visuals. The music will still play.';
+function news(m) {
+  if (m.none) { here(); return; } if (m.up) body.classList.add('drawn'); if (m.film) { filming = true; made?.(m.film); }
+  if (m.lost || m.broken) { filming = false; made?.(null); }
+  if (m.lost || m.broken) { console.error('MuViz: the visuals stopped.', m.broken || 'graphics reset'); say(m.lost ? 'Your graphics card stopped the visuals. The music carries on; reload the page to bring them back.' : 'The visuals ran into a problem on this device. The music carries on.', null, null, 9000); }
 }
-// Behind the first page a quiet film is already running.
-function welcome() { home = new Film(dream({ calm: true }), { place: 'water', colour: 'moonlit', seed: 11 }); home.live = true; home.titleRect = null; return home;
+function startPainter() {
+  if (canvas.transferControlToOffscreen && window.Worker) try {
+    const w = new Worker(new URL('./paint.js', import.meta.url), { type: 'module' }); let up = false;
+    w.onmessage = ({ data }) => { up = up || !!data.up; news(data); }; w.onerror = e => { if (!up) { up = true; w.terminate(); news({ none: true }); } else console.error('MuViz:', e.message); };
+    const off = canvas.transferControlToOffscreen(); handed = true; post = m => w.postMessage(m); off.width = seen[0]; off.height = seen[1]; w.postMessage({ canvas: off, opt }, [off]); return;
+  } catch (e) { console.warn('MuViz: drawing on the page itself.', e); }
+  here();
 }
-function size() { const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(d, 1920 / Math.max(innerWidth, innerHeight)); canvas.width = Math.max(2, Math.round(innerWidth * k)); canvas.height = Math.max(2, Math.round(innerHeight * k)); engine?.resize(); drawShape(); }
-canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); engine = null; });
-canvas.addEventListener('webglcontextrestored', () => { startEngine(); if (now) stageShow(); });
-
-// Keep it smooth: if frames run late, draw fewer pixels; when there is room again, draw more.
-const pace = { avg: 16, good: 0, hold: 2, aim: 16.7, tries: 0 };
-function adapt(ms) {
-  if (!engine || document.hidden || ms > 250) return; pace.avg += (ms - pace.avg) * .06; if ((pace.hold -= ms / 1000) > 0) return;
-  if (pace.avg > pace.aim * 1.29 && engine.scale > .28) {
-    // Some screens simply run slower, like a phone saving power. If fewer pixels bring nothing, take them back and accept the pace.
-    if (!pace.was) { pace.was = pace.avg; pace.from = engine.scale; }
-    else if (engine.scale < pace.from * .45 && pace.avg > pace.was * .94 && pace.avg < 42) { engine.scale = pace.from; engine.resize(); pace.aim = pace.avg; pace.was = 0; pace.hold = 3; return; }
-    engine.scale = Math.max(.28, engine.scale * (pace.avg > pace.aim * 2 ? .6 : .8)); engine.resize(); pace.hold = 1.6; pace.good = 0; pace.ceil = engine.scale * 1.12;
-  } else if (pace.avg < pace.aim * 1.06) {
-    pace.was = 0; if (pace.avg < pace.aim * .75) pace.aim = Math.max(16.7, pace.avg);
-    if (engine.scale < 1) { pace.good += ms / 1000; if (pace.good > 9) { engine.scale = Math.min(1, engine.scale * 1.12, pace.ceil && pace.tries > 2 ? pace.ceil : 1); pace.tries++; engine.resize(); pace.good = 0; pace.hold = 1.5; } }
-  } else { pace.good = 0; pace.was = 0; }
+// A canvas that was handed over can't be taken back, so the page draws on a fresh one.
+function here() {
+  if (handed) { const c = canvas.cloneNode(false); canvas.replaceWith(c); canvas = c; handed = false; touch(c); } post = null; canvas.width = seen[0]; canvas.height = seen[1];
+  import('./painter.js').then(({ Painter }) => { painter = new Painter(canvas, opt, news); post = m => painter.on(m); if (now && body.classList.contains('playing')) stageShow(); }).catch(e => { console.warn('MuViz: no visuals.', e); say(sorry, null, null, 9000); });
 }
+function size() { const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(d, 1920 / Math.max(innerWidth, innerHeight)); seen = [Math.max(2, Math.round(innerWidth * k)), Math.max(2, Math.round(innerHeight * k))]; post?.({ size: seen }); drawShape(); }
 
 function frame(ts) {
   requestAnimationFrame(frame); const ms = ts - last; if (ms < 10) return; last = ts; if (document.hidden) return; // 60 to 90 pictures a second are plenty
-  const dt = Math.min(.1, Math.max(.001, ms / 1000));
-  const live = now && body.classList.contains('playing');
+  const dt = Math.min(.1, Math.max(.001, ms / 1000)), live = !!now && body.classList.contains('playing');
   // currentTime moves in steps on some devices, so run our own clock and lean on it.
   if (live) { const t = audio.currentTime; if (!audio.paused) clock += dt; const e = t - clock; clock = Math.abs(e) > .18 ? t : clock + e * .08; }
-  if (engine) {
-    const paused = live && audio.paused, f = ear.update(clock, paused ? .001 : dt); f.dt = paused ? .0001 : dt;
-    const near = live && map ? Math.min(1, Math.max(0, (map.duration - clock) / 1.6)) : 1; fade += ((paused ? .55 : 1) * near - fade) * (1 - Math.exp(-dt * 4));
-    engine.frame(ear, f, f.dt, fade); adapt(ms);
+  if (post) {
+    const paused = live && audio.paused, m = { now: { clock, live, paused, near: live && map ? Math.min(1, Math.max(0, (map.duration - clock) / 1.6)) : 1 } };
+    if (live && ear) { ear.update(clock, paused ? .001 : dt); m.heard = { f: ear.f, bands: ear.bands, lines: ear.lines, now: ear.now, frac: ear.frac }; } post(m); painter?.paint(ts);
   }
-  if (live) { if (!body.classList.contains('quiet')) paintSeek(); if (lines && !engine) sing(); if (quietAt && ts > quietAt && !audio.paused && !seeking) { body.classList.add('quiet'); quietAt = 0; } }
+  if (live) { if (!body.classList.contains('quiet')) paintSeek(); if (lines && !filming) sing(); if (quietAt && ts > quietAt && !audio.paused && !seeking) { body.classList.add('quiet'); quietAt = 0; } }
 }
 
 // ── Songs ──
@@ -71,7 +59,7 @@ function list() {
     ul.append(li);
   }
 }
-let gone = null; const bury = () => { if (gone) { clearTimeout(gone.timer); store.del(gone.s.id); gone = null; } };
+let gone = null; const bury = () => { if (gone) { clearTimeout(gone.timer); store.del(gone.s.id); spots.del(gone.s.id); gone = null; } };
 function remove(s) { bury(); const i = songs.indexOf(s); songs.splice(i, 1); list(); gone = { s, timer: setTimeout(bury, 6000) }; say('Removed', 'Undo', () => { if (gone?.s !== s) return; clearTimeout(gone.timer); gone = null; songs.splice(i, 0, s); list(); }, 5800); }
 addEventListener('pagehide', bury);
 
@@ -123,15 +111,17 @@ async function hues(s) {
 }
 
 // Every song has one film, and it is always the same one: made from its name, its cover, its words and its sound.
-let again = 0; const idSeed = id => [...id].reduce((a, c) => (a * 33 + c.charCodeAt(0)) >>> 0, 5) % 99991 + 1;
+// Other songs' places are passed along, so that two songs you play don't end up in the same place while there are free ones.
+let again = 0; const idSeed = id => [...id].reduce((a, c) => (a * 33 + c.charCodeAt(0)) >>> 0, 5) % 99991 + 1, spots = store.memo('muviz-places');
 function stageShow() {
-  ear = map ? new SongEar(map) : new LiveEar(tap, ctx.sampleRate); if (!engine) return; const s = now, info = { title: s.title, artist: s.artist, hues: s.hues, words: (s.lrc || []).map(l => l.w).join(' '), seed: idSeed(s.id) + again * 7919, typeset };
-  try { show = new Film(map || dream(), info); show.live = !map; show.lines = found; show.singing = singing; engine.show(show); fade = 0; } catch (e) { console.warn('MuViz: the film could not be made.', e); show = null; }
+  const s = now, mine = again ? null : spots.get(s.id), taken = {}; for (const [id, v] of spots.all()) if (id !== s.id || again) taken[v.place] = (taken[v.place] || 0) + (id === s.id ? 2 : 1); ear = map ? null : new LiveEar(tap, ctx.sampleRate); if (!post) return Promise.resolve();
+  const done = new Promise(res => { made = v => { made = null; if (v && now === s) spots.set(s.id, v); res(); }; setTimeout(res, 4000); });
+  post({ song: { map, info: { title: s.title, artist: s.artist, hues: s.hues, words: (s.lrc || []).map(l => l.w).join(' '), seed: idSeed(s.id) + again * 7919, taken, ...mine }, words: { lines: found, on: singing } } }); return done;
 }
 
 async function play(s, buf) {
   const me = ++token; unlock(); ctx?.resume?.(); if (awake) audio.pause(); lines = null; $('lyrics').hidden = true; $('words').className = ''; $('title').className = '';
-  now = null; map = null; found = null; again = 0; ear = ear instanceof IdleEar ? ear : new IdleEar(); if (show) engine?.show(home || welcome()); show = null; loading(s.title, .04); const heard = words(s);
+  now = null; map = null; ear = null; found = null; again = 0; filming = false; post?.({ idle: 'wait' }); loading(s.title, .04); const heard = words(s);
   let file; try {
     if (s.remote) { file = await store.get('files', s.id); if (!file) { const r = await fetch(s.url); if (!r.ok) throw new Error('gone'); file = await r.blob(); store.put('files', s.id, file); } } else file = await store.get('files', s.id);
     if (!file) throw new Error('gone');
@@ -141,26 +131,26 @@ async function play(s, buf) {
     if (file.size > BIG) throw new Error('long'); buf ??= await file.arrayBuffer(); if (buf.byteLength > 90e6 && !isMp4(new Uint8Array(buf))) throw new Error('long'); progress(.1); const ab = await decode(buf); if (me !== token) return; if (ab.duration > 1500) throw new Error('long'); progress(.35);
     m = await study(ab); store.put('maps', s.id, { k: MAP_V, m });
   } catch (e) { console.warn('MuViz: playing without reading ahead.', e); m = null; }
-  if (me !== token) return; s.hues ??= await hues(s); await Promise.race([heard, new Promise(r => setTimeout(r, 1200))]); if (me !== token) return;
+  if (me !== token) return; s.hues ??= await hues(s); await Promise.race([heard, new Promise(r => setTimeout(r, 1500))]); if (me !== token) return;
   if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(file); map = m; now = s; if (m) s.duration = m.duration;
   audio.src = url; if (!m && !listenLive()) { unplayable(s); return; }
-  stageShow(); clock = 0; progress(1);
+  clock = 0; progress(1); await stageShow(); if (me !== token) return;
   try { await audio.play(); if (me === token) began(); } catch (e) {
     if (me !== token) return;
     if (e.name === 'NotAllowedError') { document.querySelector('#wait p').textContent = s.artist || 'Ready'; document.querySelector('#wait .bar').hidden = true; const b = $('start'); b.hidden = false; b.focus(); b.onclick = () => { ctx?.resume(); audio.play().then(began).catch(() => unplayable(s)); }; }
     else if (e.name !== 'AbortError') unplayable(s);
   }
 }
-function unplayable(s) { stop(); if (!s.plays && !s.remote) { songs = songs.filter(x => x !== s); store.del(s.id); list(); } say('This browser could not play that file.'); }
+function unplayable(s) { stop(); if (!s.plays && !s.remote) { songs = songs.filter(x => x !== s); store.del(s.id); spots.del(s.id); list(); } say('This browser could not play that file.'); }
 function listenLive() { try { if (!tap) { ctx = new (window.AudioContext || window.webkitAudioContext)(); tap = ctx.createAnalyser(); const src = ctx.createMediaElementSource(audio); src.connect(tap); tap.connect(ctx.destination); } ctx.resume(); return true; } catch { return false; } }
 
 function began() {
   awake = true; const s = now; s.plays = (s.plays || 0) + 1; if (!s.remote) store.put('songs', s.id, s); body.classList.remove('loading'); body.classList.add('playing', 'quiet'); quietAt = 0;
-  for (const p of ['title', 'name']) { $(p).querySelector('b').textContent = s.title; $(p).querySelector('i').textContent = s.artist; } if (!engine) { $('title').className = 'on'; setTimeout(() => { if (now === s) $('title').className = ''; }, 4200); }
+  for (const p of ['title', 'name']) { $(p).querySelector('b').textContent = s.title; $(p).querySelector('i').textContent = s.artist; } if (!filming) { $('title').className = 'on'; setTimeout(() => { if (now === s) $('title').className = ''; }, 4200); }
   $('next').hidden = songs.length < 2; document.title = s.title + (s.artist ? ` · ${s.artist}` : ''); drawShape(); keepAwake(); if (found) offer();
   if ('mediaSession' in navigator) { const a = coverUrl(s); navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, artwork: a ? [{ src: a }] : [] }); }
 }
-function stop() { token++; audio.pause(); now = null; map = null; show = null; lines = null; clock = 0; ear = new IdleEar(); body.classList.remove('playing', 'loading', 'quiet'); $('title').className = $('words').className = ''; if (engine) { engine.show(home || welcome()); fade = 0; } document.title = 'MuViz'; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); wake?.release?.().catch(() => {}); wake = null; list(); }
+function stop() { token++; audio.pause(); now = null; map = null; lines = null; clock = 0; ear = null; filming = false; made?.(null); body.classList.remove('playing', 'loading', 'quiet'); $('title').className = $('words').className = ''; post?.({ idle: 'home' }); document.title = 'MuViz'; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); wake?.release?.().catch(() => {}); wake = null; list(); }
 function next() { const i = songs.indexOf(now); if (songs.length > 1 && i >= 0) play(songs[(i + 1) % songs.length]); else stop(); }
 let waking = false;
 async function keepAwake() { if (waking || (wake && !wake.released) || !navigator.wakeLock) return; waking = true; try { const w = await navigator.wakeLock.request('screen'); if (now) wake = w; else w.release(); } catch { wake = null; } waking = false; }
@@ -175,16 +165,16 @@ audio.addEventListener('error', () => { if (now && body.classList.contains('play
 $('play').onclick = toggle; $('next').onclick = next; $('back').onclick = stop; $('add').onclick = () => { unlock(); $('file').click(); }; $('file').onchange = e => { const f = [...e.target.files]; e.target.value = ''; add(f); };
 const FS = document.documentElement.requestFullscreen ? 1 : 0; $('full').hidden = !FS; const full = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }; $('full').onclick = full;
 addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && (Math.abs(e.movementX) + Math.abs(e.movementY) > 1)) stir(); });
-canvas.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') { if (body.classList.contains('quiet')) stir(3600); else { body.classList.add('quiet'); quietAt = 0; } } else toggle(); }); canvas.addEventListener('dblclick', () => { if (FS && now) full(); });
+function touch(c) { c.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') { if (body.classList.contains('quiet')) stir(3600); else { body.classList.add('quiet'); quietAt = 0; } } else toggle(); }); c.addEventListener('dblclick', () => { if (FS && now) full(); }); } touch(canvas);
 $('deck').addEventListener('pointerdown', () => stir(4000)); $('deck').addEventListener('focusin', () => stir(5000));
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && body.classList.contains('loading')) { stop(); return; }
   if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey || !now) return; const k = e.key.toLowerCase();
   if (k === ' ' && e.target.tagName === 'BUTTON') return; const jump = d => { audio.currentTime = Math.max(0, Math.min((audio.duration || 1e9) - .2, audio.currentTime + d)); stir(); };
-  const act = { ' ': toggle, k: toggle, arrowright: () => jump(5), arrowleft: () => jump(-5), arrowup: () => { audio.volume = Math.min(1, audio.volume + .06); }, arrowdown: () => { audio.volume = Math.max(0, audio.volume - .06); }, f: () => FS && full(), m: () => { audio.muted = !audio.muted; }, l: () => !$('lyrics').hidden && $('lyrics').click(), n: () => { if (show) { again++; stageShow(); } }, escape: () => { if (!document.fullscreenElement) stop(); } }[k]; if (act) { e.preventDefault(); act(); }
+  const act = { ' ': toggle, k: toggle, arrowright: () => jump(5), arrowleft: () => jump(-5), arrowup: () => { audio.volume = Math.min(1, audio.volume + .06); }, arrowdown: () => { audio.volume = Math.max(0, audio.volume - .06); }, f: () => FS && full(), m: () => { audio.muted = !audio.muted; }, l: () => !$('lyrics').hidden && $('lyrics').click(), n: () => { again++; stageShow(); }, escape: () => { if (!document.fullscreenElement) stop(); } }[k]; if (act) { e.preventDefault(); act(); }
 });
 if ('mediaSession' in navigator) for (const [a, f] of [['play', () => audio.play()], ['pause', () => audio.pause()], ['nexttrack', next], ['seekto', d => { audio.currentTime = d.seekTime; }]]) try { navigator.mediaSession.setActionHandler(a, f); } catch { /* not offered here */ }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = performance.now(); pace.hold = 1; if (now && !audio.paused) keepAwake(); } });
+document.addEventListener('visibilitychange', () => { post?.({ now: { clock, live: !!now, paused: audio.paused, near: 1, hidden: document.hidden } }); if (!document.hidden) { last = performance.now(); if (now && !audio.paused) keepAwake(); } });
 addEventListener('resize', size);
 
 // The song drawn as its own loudness, so you can see where the big moments are.
@@ -198,16 +188,16 @@ function paintSeek() {
 const seekTo = e => { const r = $('seek').getBoundingClientRect(), D = audio.duration || map?.duration; if (D) { audio.currentTime = Math.min(D - .15, Math.max(0, (e.clientX - r.left) / r.width) * D); clock = audio.currentTime; stir(3000); } };
 $('seek').addEventListener('pointerdown', e => { seeking = true; $('seek').setPointerCapture(e.pointerId); seekTo(e); }); $('seek').addEventListener('pointermove', e => { if (seeking) seekTo(e); }); for (const n of ['pointerup', 'pointercancel']) $('seek').addEventListener(n, () => { seeking = false; });
 
-// ── Lyrics: off unless you ask, and only when properly timed ones exist ──
-const pref = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* fine */ } } }; let found = null, singing = pref.get('muviz-lyrics') === '1';
+// ── Lyrics: part of the picture whenever properly timed ones exist, unless you turn them off ──
+const pref = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* fine */ } } }; let found = null, singing = pref.get('muviz-words') !== 'off';
 export function parseLrc(t) { const o = []; for (const l of t.split('\n')) { const w = l.replace(/\[[^\]]*\]|<[^>]*>/g, '').trim(); for (const m of l.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)) o.push({ t: +m[1] * 60 + +m[2], w }); } return o.sort((a, b) => a.t - b.t); }
 async function words(s) {
   if (s.lrc) { found = s.lrc; return; } if (!server) return;
   try { const r = await fetch(`/api/lyrics/?${new URLSearchParams({ title: s.title, artist: s.artist, duration: Math.round(s.duration || 0) })}`); if (r.status !== 200) return; const l = parseLrc(await r.text()); if (l.length < 4) return; Object.defineProperty(s, 'lrc', { value: l, configurable: true }); if (now && now !== s) return; found = l; if (now === s) offer(); } catch { /* no lyrics, no fuss */ }
 }
 // Words that arrive late join the film that is already running.
-function offer() { $('lyrics').hidden = false; $('lyrics').setAttribute('aria-pressed', singing); lines = singing ? found : null; if (show) { show.lines = found; show.singing = singing; } }
-$('lyrics').onclick = () => { singing = !singing; pref.set('muviz-lyrics', singing ? '1' : '0'); $('lyrics').setAttribute('aria-pressed', singing); lines = singing ? found : null; if (show) show.singing = singing; if (!lines) $('words').className = ''; };
+function offer() { $('lyrics').hidden = false; $('lyrics').setAttribute('aria-pressed', singing); lines = singing ? found : null; post?.({ words: { lines: found, on: singing } }); }
+$('lyrics').onclick = () => { singing = !singing; pref.set('muviz-words', singing ? 'on' : 'off'); $('lyrics').setAttribute('aria-pressed', singing); lines = singing ? found : null; post?.({ words: { on: singing } }); if (!lines) $('words').className = ''; };
 // Only used where the picture itself can't carry the words.
 function sing() { let i = -1; while (i + 1 < lines.length && lines[i + 1].t <= clock + .12) i++; const l = lines[i], w = $('words'), on = l && l.w && clock - l.t < 9; if (on && w.textContent !== l.w) w.textContent = l.w; w.className = on ? 'on' : ''; }
 
@@ -220,7 +210,7 @@ let sayT = 0; function say(text, action, fn, ms = 4200) { const s = $('say'); s.
 let depth = 0; addEventListener('dragenter', e => { e.preventDefault(); if (e.dataTransfer?.types.includes('Files')) { depth++; body.classList.add('dragging'); } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; body.classList.remove('dragging'); } }); addEventListener('drop', e => { e.preventDefault(); depth = 0; body.classList.remove('dragging'); add(e.dataTransfer.files); });
 
 (async () => {
-  knob(); if (!startEngine()) say('This browser cannot draw the visuals. The music will still play.', null, null, 9000); requestAnimationFrame(t => { last = t; frame(t); });
+  knob(); size(); document.documentElement.dataset.ready = '1'; setTimeout(startPainter, 30); requestAnimationFrame(t => { last = t; frame(t); });
   await store.ready(); songs = await store.all(); list();
   if (server) try { const r = await fetch('/api/library/'); if (r.ok) { songs.push(...(await r.json()).songs.map(fromServer)); list(); } } catch { /* offline: this device's songs still play */ }
   if (body.dataset.start) { const s = songs.find(x => x.id === 'server-' + body.dataset.start); if (s) play(s); }

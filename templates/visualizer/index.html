@@ -13,5 +13,9 @@
 <body data-server="1"{% if start %} data-start="{{ start }}"{% endif %}>
 {% include 'visualizer/stage.html' %}
 <script type="module" src="{% static 'muviz/app.js' %}"></script>
+<script>
+// If the player itself never starts, say so instead of leaving dead buttons.
+(function () { var why = ''; addEventListener('error', function (e) { why = why || e.message || 'a file did not load'; }, true); setTimeout(function () { if (document.documentElement.dataset.ready) return; var s = document.getElementById('say'); s.textContent = 'MuViz did not load properly. Reload the page, or try an up-to-date browser.' + (why ? ' (' + why + ')' : ''); s.className = 'on'; }, 9000); })();
+</script>
 </body>
 </html>

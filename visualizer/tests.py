@@ -50,7 +50,7 @@ class PageTests(MediaIsolatedTestCase):
 
     def test_every_script_the_page_needs_is_served(self):
         from django.contrib.staticfiles import finders
-        for name in ('app.js', 'worker.js', 'analyse.js', 'engine.js', 'worlds/index.js', 'style.css'):
+        for name in ('app.js', 'paint.js', 'painter.js', 'worker.js', 'analyse.js', 'film/stage.js', 'film/film.js', 'film/settings.js', 'fonts/narrow.woff2', 'style.css'):
             self.assertIsNotNone(finders.find(f'muviz/{name}'), name)
 
     def test_old_player_links_still_open_their_song(self):

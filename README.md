@@ -58,6 +58,7 @@ static/muviz/       the app: plain ES modules, no build step
   analyse.js        reads a whole song      worker.js  runs it off the main thread
   listen.js         the music at one moment (planned, live or idle)
   director.js       plans and runs the show
+  painter.js        draws the pictures       paint.js   gives it a thread of its own, so the page never waits for it
   engine.js gl.js   WebGL2: worlds, transitions, bloom, lens
   worlds/           one file per world      palettes.js  the colours
   tags.js store.js  titles and covers, songs kept on the device
