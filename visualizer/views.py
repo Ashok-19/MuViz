@@ -79,7 +79,7 @@ def api_link(request):
 
 @require_safe
 def api_lyrics(request):
-    """Timed lyrics for a title and artist, as LRC text. 204 when there are none."""
+    """Timed lyrics for a title and artist, as LRC text. Empty when there are none."""
     title = request.GET.get('title', '').strip()[:200]
     artist = request.GET.get('artist', '').strip()[:200]
     try:
@@ -87,10 +87,10 @@ def api_lyrics(request):
     except ValueError:
         duration = None
     if not title:
-        return HttpResponse(status=204)
+        return HttpResponse('', content_type='text/plain; charset=utf-8')
     lrc = LyricsService.find(title, artist, duration)
     if not lrc:
-        return HttpResponse(status=204)
+        return HttpResponse('', content_type='text/plain; charset=utf-8')
     response = HttpResponse(lrc, content_type='text/plain; charset=utf-8')
     response['Cache-Control'] = 'private, max-age=86400'
     return response
