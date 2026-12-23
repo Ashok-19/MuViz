@@ -18,7 +18,7 @@ float k=uFirst>.5?4./(1.+max(a.r,max(a.g,a.b))):4.;o=vec4((s+a*k)/(w+k),1.);}`;
 const UP = POST + `void main(){vec3 s=vec3(0);vec2 d=uPx;s+=texture(uSrc,uv+vec2(-2.*d.x,0)).rgb+texture(uSrc,uv+vec2(2.*d.x,0)).rgb+texture(uSrc,uv+vec2(0,2.*d.y)).rgb+texture(uSrc,uv-vec2(0,2.*d.y)).rgb;
 s+=2.*(texture(uSrc,uv+d).rgb+texture(uSrc,uv-d).rgb+texture(uSrc,uv+vec2(d.x,-d.y)).rgb+texture(uSrc,uv+vec2(-d.x,d.y)).rgb);o=vec4(s/12.*uT,1.);}`;
 // Changes of world. 0 melt: the new picture surfaces through soft noise. 1 dive: fall through one into the other. 2 burst: the old one burns out into light.
-const CHANGE = POST + `vec3 zoom(sampler2D s,float z,float spread){vec3 c=vec3(0);for(int i=0;i<8;i++){float k=z*(1.+spread*(float(i)+h21(gl_FragCoord.xy+uT))/8.);c+=texture(s,(uv-.5)/k+.5).rgb;}return c/8.;}
+const CHANGE = POST + `vec3 zoom(sampler2D s,float z,float spread){vec3 c=vec3(0);for(int i=0;i<8;i++){float k=z*(1.+spread*(float(i)+h21(gl_FragCoord.xy+uT))/8.);c+=textureLod(s,(uv-.5)/k+.5,0.).rgb;}return c/8.;}
 void main(){float t=uT;vec3 a,b;
 if(uMode==0){float n=n2(uv*vec2(uAspect,1.)*2.6)*.65+n2(uv*vec2(uAspect,1.)*8.)*.25;a=texture(uSrc,uv).rgb;b=texture(uB,uv).rgb;float l=clamp(dot(b,vec3(.3)),0.,1.);float k=smoothstep(-.25,.25,t*1.5-.25-(n*.8+.2*(1.-l)));o=vec4(mix(a,b,k),1.);}
 else if(uMode==1){float e=t*t*(3.-2.*t);a=zoom(uSrc,1.+e*e*2.4,.55*e);b=zoom(uB,.55+.45*e+.0001,.5*(1.-e));float k=smoothstep(.3,.7,t);o=vec4(mix(a,b,k)*(1.+.6*sin(3.14159*t)),1.);}

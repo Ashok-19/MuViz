@@ -60,6 +60,7 @@ h1{margin:0 0 28px;font-weight:600;font-size:clamp(34px,6.2vw,68px);line-height:
 #say{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 28px);transform:translate(-50%,20px);background:#fff;color:#0b0912;border-radius:24px;padding:12px 20px;font-size:15px;opacity:0;visibility:hidden;transition:.3s var(--ease);display:flex;gap:14px;max-width:calc(100% - 32px)}#say.on{opacity:1;visibility:visible;transform:translate(-50%,0)}#say button{font-weight:600;text-decoration:underline;text-underline-offset:3px}
 #drop{position:fixed;inset:14px;border:2px solid #fff;border-radius:22px;display:grid;place-items:center;font-size:clamp(24px,4vw,44px);font-weight:600;background:rgba(5,4,10,.45);opacity:0;visibility:hidden;transition:.2s}.dragging #drop{opacity:1;visibility:visible}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media(min-width:900px){#deck{padding-left:36px;padding-right:36px;padding-bottom:26px}}
+.playing:not(.quiet) #title{transition-duration:.12s}
+@media(min-width:900px){:root{--pad:36px}#deck{padding-bottom:26px}}
 @media(max-height:460px){.has-songs .hero{margin:10px 0}h1{font-size:28px;margin-bottom:14px}.add{height:50px}}
 @media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
