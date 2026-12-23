@@ -96,6 +96,13 @@ export class LiveEar {
   }
 }
 
+/** What a LiveEar on the page has heard, carried over to where the pictures are drawn. */
+export class HeardEar {
+  constructor() { this.f = blank(); this.live = true; this.bands = new Uint8Array(BANDS * ROWS); this.lines = new Float32Array(ROWS * CURVES.length); this.now = new Float32Array(BANDS); this.frac = 0; }
+  take(h) { Object.assign(this, h); }
+  update() { return this.f; }
+}
+
 /** A slow breath for the moments with no music: the welcome screen, and while a song is being read. */
 export class IdleEar {
   constructor() { this.f = blank(); this.bands = new Uint8Array(BANDS * ROWS).fill(40); this.lines = new Float32Array(ROWS * CURVES.length).fill(.25); this.now = new Float32Array(BANDS).fill(.2); this.frac = 0; this.t = 40; }
