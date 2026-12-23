@@ -47,5 +47,5 @@ vec3 world(vec2 p){
   }
   vec2 e=p-vec2(0.,uShot==1?.15:0.);col+=mix(tone,light,.4)*exp(-dot(e,e)*mix(30.,2.2,uTension))*(.05+.2*uSlow+2.2*uTension*uTension);
   return col;
-}`, { bloom: .1, flashes: 2.7 })
+}`, { bloom: .1, flashes: 2.2 })
 };
