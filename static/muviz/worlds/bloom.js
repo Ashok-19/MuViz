@@ -4,16 +4,18 @@ export default {
   shots: 3, energy: [.35, 1], likes: { voice: .7, drums: .4, major: .7 },
   make: shaderWorld(`
 // one petal along +x from .30 to 1.45, returned as colour and cover
+float prof(float x){x=clamp(x,0.,1.);return pow(x,.62)*pow(1.-x,.72)*(1.+.25*x);}
 vec4 petal(vec2 u,float W,float n,float lay,float z,float open){
   float x=(u.x-.30)/1.15;if(x<0.||x>1.02)return vec4(0);
-  float prof=pow(x,.62)*pow(max(0.,1.-x),.62)*1.95*(1.+.25*x);float w=W*prof*(.86+.14*open);float y=u.y/max(w,1e-3);
-  float px=1.6/(uRes.y*z)*2.;float m=smoothstep(0.,px,w-abs(u.y));if(m<=0.)return vec4(0);
+  float k=W*(.86+.14*open)*1.9,w=k*prof(x),slope=(k*prof(x+.012)-k*prof(x-.012))/(.024*1.15);float y=u.y/max(w,1e-3);
+  float d=(w-abs(u.y))/sqrt(1.+slope*slope);                                                  // true distance to the edge, also at the tip
+  float m=smoothstep(0.,3./(uRes.y*z)*uFit,d);if(m<=0.)return vec4(0);
   vec3 A=hue(n*.11+uSeed),B=hue(n*.11+.26+uSeed+lay*.12);
   float round_=sqrt(max(0.,1.-y*y));float side=.5+.5*y*(u.y>0.?1.:1.);
   vec3 c=mix(A*.10,mix(A,B,x)*.95,pow(x,.8))*(.30+.85*round_);                               // deep at the heart, rich at the tip
   c+=mix(B,light,.5)*pow(x,5.)*.55*round_;                                                    // sunlit tip
   float veins=pow(.5+.5*sin(y*13.+x*3.*sign(y)),6.);c*=1.-.28*veins*(1.-x);
-  float d=(w-abs(u.y));c+=mix(spice,light,.6)*exp(-d*d*2600.)*(.35+1.5*uLow)*smoothstep(.05,.3,x);     // edge catches the bass
+  c+=mix(spice,light,.6)*exp(-d*d*3200.)*(.35+1.5*uLow)*smoothstep(.05,.3,x);     // edge catches the bass
   float bp=fract(x*7.-uTime*.25);c+=light*smoothstep(.30,.12,length(vec2(bp-.5,u.y*7.*1.15)))*smoothstep(.2,.4,x)*smoothstep(.95,.8,x)*(.10+1.1*uHat);
   c+=mix(spice,light,.35)*exp(-y*y*60.)*x*(1.-x)*4.*(.06+1.1*uVoice);                        // the voice runs up the middle
   return vec4(c,m);

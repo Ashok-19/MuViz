@@ -14,6 +14,7 @@ float shape(vec2 q,float n){ // signed: negative inside the passage
 }
 float lamp(float n,float cz,float spb){float s=((n+.5)*L-cz)/L*spb;float e=.04+.85*pow(ahead(h11(n)*.5,s),1.5)+1.2*curve(2,s)*step(0.,s)+.3*curve(0,s);return e+uKick*1.2*exp(-max(s,0.)*2.4);}
 vec3 tint(float n){return mod(n+1.,4.)<.5?mix(spice,light,.35)*1.4:hue(n*.045+uSeed+.12*sin(uTime*.05));}
+vec3 tint2(float n){return mod(n+1.,4.)<.5?mix(spice,light,.10)*1.1:hue(n*.045+uSeed+.12*sin(uTime*.05));}
 vec3 world(vec2 p){
   float b=floor(uBeat)+mix(uBeatPhase,1.-pow(1.-uBeatPhase,2.4),.55);float cz=b*L,spb=.55;
   vec3 ro=vec3(.25*sin(uTime*.31),-.12+.12*sin(uTime*.23),cz-.4);vec3 rd=normalize(vec3(p,1.05-.2*uDrop));
@@ -30,13 +31,17 @@ vec3 world(vec2 p){
     if(wall<.012){
       // polished stone: joints, grain and the light of the two nearest arches
       vec2 e=vec2(.01,0);vec2 g=normalize(vec2(shape(q.xy+e.xy,n)-shape(q.xy-e.xy,n),shape(q.xy+e.yx,n)-shape(q.xy-e.yx,n)));vec3 nr=vec3(-g,0.);
-      float near=smoothstep(.0,2.4,dist)*.75+.25;float along=abs(g.x)>abs(g.y)?q.y:q.x;float gr=fbm(vec2(along*2.2,q.z*.8)+n*3.);
-      float l0=1./(1.+lz*lz*3.2),l1=1./(1.+pow(L-abs(lz),2.)*3.2);vec3 li=c*l0+tint(n+sign(lz))*lamp(n+sign(lz),cz,spb)*l1;
-      float rib=smoothstep(.0,.05,abs(fract(along*1.6)-.5)-.02)*smoothstep(.0,.04,abs(fract(q.z/L*4.)-.5)-.02);
-      col+=thr*li*(.22+.75*gr*gr)*mix(.35,1.,rib)*exp(-dist*.05)*.8*near;
-      col+=thr*spice*uSnare*.10*gr*exp(-dist*.12);
-      if(bounce==1)break;bounce=1;float fr=.10+.62*pow(1.-abs(dot(nr,rd)),3.);thr*=fr*mix(.45,1.,rib);
-      nr=normalize(nr+vec3((n2(q.xz*7.)-.5)*.05,(n2(q.zx*5.)-.5)*.05,0.));ro=q-rd*.03;rd=reflect(rd,nr);T+=t;t=.02;continue;
+      float near=smoothstep(.0,2.4,dist)*.7+.3,along=abs(g.x)>abs(g.y)?q.y:q.x;vec2 w=vec2(along*5.,q.z*3.);float gr=N2(w*.5+n*3.)*.55+N2(w*vec2(3.,.35)+7.)*.45; // brushed along the hall
+      float o=L-abs(lz);vec3 li=tint2(n)*lamp(n,cz,spb)/(1.+lz*lz*9.)+tint2(n+sign(lz))*lamp(n+sign(lz),cz,spb)/(1.+o*o*9.);
+      float px=.004+dist*.0035,j=smoothstep(0.,px*2.,abs(fract(along*2.4)-.5)-.008)*smoothstep(0.,px*2.,abs(fract(q.z/L*4.)-.5)-.008);
+      float cell=h21(vec2(floor(along*2.4-.5),floor(q.z/L*4.-.5)));
+      col+=thr*li*(.10+.9*gr*gr)*(.65+.7*cell)*mix(.25,1.,j)*exp(-dist*.05)*1.15*near;
+      // thin runners of light in the seams, alive with the hi-hats and the notes of each lane
+      float run=smoothstep(px*3.,0.,abs(fract(along*.8+.25)-.5)*1.25);float lane=ahead(h11(floor(along*.8+.25)+20.)*.9,max(0.,(q.z-cz)/L*spb));
+      col+=thr*hue(cell*.2+n*.045+uSeed+.4)*run*(.05+1.5*lane*lane+.5*uHat*step(.5,fract(q.z*.5-uBeat*2.)))*exp(-dist*.07)*near;
+      col+=thr*spice*uSnare*.07*gr*exp(-dist*.12);
+      if(bounce==1)break;bounce=1;float fr=.14+.66*pow(1.-abs(dot(nr,rd)),3.);thr*=fr*mix(.45,1.,j)*(.6+.5*cell);
+      nr=normalize(nr+vec3((N2(q.xz*4.)-.5)*.035,(N2(q.zx*3.)-.5)*.035,0.));ro=q-rd*.03;rd=reflect(rd,nr);T+=t;t=.02;continue;
     }
     t+=clamp(min(d*.65+.02,max(wall*.95,.012)),.012,L*.4);if(T+t>38.)break;
   }

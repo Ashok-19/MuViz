@@ -20,7 +20,7 @@ function startEngine() {
 }
 function size() { const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(d, 1920 / Math.max(innerWidth, innerHeight)); canvas.width = Math.max(2, Math.round(innerWidth * k)); canvas.height = Math.max(2, Math.round(innerHeight * k)); engine?.resize(); drawShape(); }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); engine = null; });
-canvas.addEventListener('webglcontextrestored', () => { startEngine(); if (map || tap) stageShow(); });
+canvas.addEventListener('webglcontextrestored', () => { startEngine(); if (now) stageShow(); });
 
 // Keep it smooth: if frames run late, draw fewer pixels; when there is room again, draw more.
 const pace = { avg: 16, t: 0, good: 0, hold: 2 };
@@ -31,7 +31,8 @@ function adapt(ms) {
 }
 
 function frame(ts) {
-  requestAnimationFrame(frame); const ms = ts - last; last = ts; if (document.hidden) return; const dt = Math.min(.1, Math.max(.001, ms / 1000));
+  requestAnimationFrame(frame); const ms = ts - last; if (ms < 10) return; last = ts; if (document.hidden) return; // 60 to 90 pictures a second are plenty
+  const dt = Math.min(.1, Math.max(.001, ms / 1000));
   const live = now && body.classList.contains('playing');
   // currentTime moves in steps on some devices, so run our own clock and lean on it.
   if (live) { const t = audio.currentTime; if (!audio.paused) clock += dt; const e = t - clock; clock = Math.abs(e) > .18 ? t : clock + e * .08; }

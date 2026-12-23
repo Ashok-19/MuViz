@@ -25,6 +25,7 @@ h1{margin:0 0 28px;font-weight:600;font-size:clamp(34px,6.2vw,68px);line-height:
 #link input{flex:1;height:48px;border-radius:24px;border:1px solid var(--line);background:rgba(10,8,18,.55);padding:0 20px;font-size:16px}
 #link button{height:48px;padding:0 20px;border-radius:24px;background:rgba(255,255,255,.16);font-weight:600}
 #songs{list-style:none;margin:0;padding:0 0 calc(env(safe-area-inset-bottom) + 28px);width:min(620px,100%);flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;-webkit-mask:linear-gradient(transparent,#000 14px,#000 calc(100% - 40px),transparent);mask:linear-gradient(transparent,#000 14px,#000 calc(100% - 40px),transparent)}
+#songs:empty{display:none}
 #songs::-webkit-scrollbar{display:none}
 #songs li{display:flex;align-items:center;border-radius:14px;transition:background .2s}
 #songs li:hover{background:rgba(255,255,255,.09)}

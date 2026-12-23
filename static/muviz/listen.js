@@ -11,13 +11,22 @@ function blank() {
   return { t: 0, level: 0, slow: 0, low: 0, kick: 0, snare: 0, hat: 0, voice: 0, melody: .5, air: .5, tension: 0, flow: 0, beat: 0, beatPhase: 0, bar: 0, barPhase: 0, bpm: 110, drop: 0, sinceDrop: 99, toDrop: 99, energy: .5, section: 0, sectionT: 0, sectionLife: 0 };
 }
 
+// Drum rolls and double kicks stay visible but stop flashing the whole picture: never more than about three full hits a second.
+function gentle(map) {
+  const hits = [...Array.from(map.kickTimes, t => [t, 'kick']), ...Array.from(map.snareTimes, t => [t, 'snare'])].sort((a, b) => a[0] - b[0]), out = { kick: map.curves.kick.slice(), snare: map.curves.snare.slice() }; let full = -9;
+  const soft = { kick: [], snare: [] }; for (const [t, k] of hits) { const near = t - full < .3 && t - full > .03; if (!near) full = t; soft[k].push([t, near ? .38 : 1]); }
+  for (const k of ['kick', 'snare']) soft[k].forEach(([t, w], i) => { if (w === 1) return; const a = Math.max(0, Math.round(t * map.rate) - 1), b = Math.min(map.frames, Math.round((soft[k][i + 1]?.[0] ?? t + 1) * map.rate) - 1), before = out[k][Math.max(0, a - 1)]; for (let j = a; j < b; j++) out[k][j] = Math.max(out[k][j] * w, Math.min(out[k][j], before * Math.exp(-(j - a) / map.rate / .16))); });
+  return out;
+}
+
 export class SongEar {
   constructor(map) {
     this.map = map; this.f = blank(); this.bands = new Uint8Array(BANDS * ROWS); this.lines = new Float32Array(ROWS * CURVES.length); this.now = new Float32Array(BANDS); this.frac = 0;
+    this.curves = { ...map.curves, ...gentle(map) }; this.half = map.bpm > 150 ? 2 : 1;
     this.live = false; this.bi = 0; this.ba = 0; this.last = -1;
   }
   curve(name, t) {
-    const a = this.map.curves[name], x = clamp(t * this.map.rate, 0, a.length - 1.001), i = x | 0, k = x - i;
+    const a = this.curves[name], x = clamp(t * this.map.rate, 0, a.length - 1.001), i = x | 0, k = x - i;
     return a[i] * (1 - k) + (a[i + 1] ?? a[i]) * k;
   }
   // Index of the last mark at or before t, remembered between frames.
@@ -28,6 +37,7 @@ export class SongEar {
     for (const c of ['level', 'slow', 'low', 'kick', 'snare', 'hat', 'voice', 'melody', 'air', 'tension', 'flow']) f[c] = this.curve(c, t);
     const b = this.bi = this.find(m.beats, t, this.bi), b0 = m.beats[b] ?? 0, b1 = m.beats[b + 1] ?? b0 + 60 / m.bpm;
     f.beatPhase = clamp((t - b0) / Math.max(.05, b1 - b0)); f.beat = b + f.beatPhase; f.bpm = m.bpm;
+    if (this.half === 2) { f.beat /= 2; f.beatPhase = f.beat - Math.floor(f.beat); } // very fast songs are felt, and shown, at half time
     const r = this.ba = this.find(m.bars, t, this.ba), r0 = m.bars[r] ?? 0, r1 = m.bars[r + 1] ?? r0 + 240 / m.bpm;
     f.barPhase = clamp((t - r0) / Math.max(.05, r1 - r0)); f.bar = r + f.barPhase;
     f.sinceDrop = 99; f.toDrop = 99; let power = 1;
@@ -42,7 +52,7 @@ export class SongEar {
       for (let y = 0; y < ROWS; y++) {
         const i = Math.round((base + y - PAST) * step), ok = i >= 0 && i < m.frames;
         for (let k = 0; k < BANDS; k++) this.bands[y * BANDS + k] = ok ? m.spec[i * BANDS + k] : 0;
-        for (let c = 0; c < CURVES.length; c++) this.lines[c * ROWS + y] = ok ? m.curves[CURVES[c]][i] : c === 6 ? .5 : 0;
+        for (let c = 0; c < CURVES.length; c++) this.lines[c * ROWS + y] = ok ? this.curves[CURVES[c]][i] : c === 6 ? .5 : 0;
       }
     }
     const i = clamp(Math.round(t * m.rate), 0, m.frames - 1) * BANDS, up = 1 - Math.exp(-dt * 30), dn = 1 - Math.exp(-dt * 7);

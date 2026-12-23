@@ -1,7 +1,7 @@
 import { shaderWorld } from './base.js';
 // Sea: open water under one great light. The swell is the bass, the glitter is the cymbals, the glow in the clouds is the voice.
 export default {
-  shots: 4, energy: [0, .7], likes: { pace: -0.3, voice: .8, calm: 1 },
+  shots: 4, energy: [0, .7], likes: { pace: -0.3, voice: .8, calm: .5 },
   make: shaderWorld(`
 vec3 sun(){return normalize(vec3(uShot==1?.05:.34*sin(uSeed*20.+float(uShot)*2.),uShot==1?.30:.17,1.));}
 vec3 heaven(vec3 rd,float disk){float h=max(rd.y,0.);vec3 s=sun();float d=max(dot(rd,s),0.);

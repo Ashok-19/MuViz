@@ -49,6 +49,8 @@ export class Engine {
   /** cue: { world, shot, seed, how: 'cut' | 'melt' | 'dive' | 'burst', secs } */
   show(cue) {
     cue = { ...cue, lin: Float32Array.from(cue.pal.flatMap(linear)) }; // every picture keeps its own colours, also while it leaves
+    // A world that is still being prepared never leaves a black screen: the old picture stays until it is ready.
+    if (this.a && cue.how === 'cut' && !this.world(cue.world).programs.every(p => this.g.ready(p))) cue = { ...cue, how: 'dive', secs: .6 };
     if (this.a && cue.how !== 'cut' && cue.secs > 0) { if (this.b) this.a = this.b; this.b = { ...cue, t: 0 }; this.change = { mode: { melt: 0, dive: 1, burst: 2 }[cue.how], t: 0, secs: cue.secs }; }
     else { this.a = { ...cue, t: 0 }; this.b = null; this.change = null; }
     this.world(cue.world);

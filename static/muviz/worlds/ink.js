@@ -17,7 +17,7 @@ vec3 n=normalize(vec3(h-hx,h-hy,.10));vec2 p=(uv*2.-1.)*vec2(uRes.x/uRes.y,1.);v
 float m=fbm(p*.8+uTime*.02+uFlow*.05);vec3 bg=mix(night*.7,body*.5,m)*(.35+.5*uSlow);vec3 col=mix(bg,d.rgb*(.30+.95*df),smoothstep(.02,.35,d.a));
 col+=light*sp*smoothstep(.05,.5,d.a)*(.35+.9*uHat+.4*uSnare);col+=d.rgb*d.rgb*(uKick*.9+uDrop*.8);col+=mix(tone,light,.5)*uTension*uTension*exp(-dot(p,p))*1.4;o=vec4(col,1.);}`;
 export default {
-  shots: 3, energy: [.1, .85], likes: { pace: -0.3, voice: 1, major: .3 },
+  shots: 3, energy: [0, .9], likes: { pace: -0.3, calm: .5, voice: 1.3, major: .3 },
   make: (g, E) => {
     const P = { advect: ADVECT, curl: CURL, force: FORCE, div: DIV, press: PRESS, grad: GRAD, dye: DYE, fill: FILL, show: SHOW }, prog = {}; for (const k in P) prog[k] = g.program(P[k], FULL);
     let v, v2, p, p2, dv, cu, d, d2, asp = 0, brush = [.5, .5], last = [.5, .5], pal = null, primed = 0;
@@ -36,7 +36,7 @@ export default {
       const orb = T * .37 + u.uSeed * 6, ox = a * (.5 + .33 * Math.cos(orb)), oy = .5 + .3 * Math.sin(orb * 1.3), burst = Math.exp(-f.sinceDrop * 4) * dt * 26;
       const S = [brush[0], brush[1], .0035 + .004 * f.voice, .0012 + .0022 * f.voice, kx, ky, .012, .0045 + .006 * f.kick, sx, sy, .006, .0016, ox, oy, .02, .0035 + .003 * f.slow, a * .5, .5, .06 + burst * .1, .02];
       const F = [bv[0] * .22 * (.25 + f.voice), bv[1] * .22 * (.25 + f.voice), Math.cos(ang) * kp, Math.sin(ang) * kp, -Math.cos(ang) * sn, -Math.abs(Math.sin(ang * 3)) * sn, -Math.sin(orb) * dt * (1.2 + 3 * f.slow), Math.cos(orb * 1.3) * dt * (1.2 + 3 * f.slow), burst * Math.cos(T * 9), burst * Math.sin(T * 9)];
-      const C = [...mixc(col(3), col(4), .1 + .3 * f.melody), f.voice * dt * 16, ...[col(1), col(2), col(0), col(3), col(1).map(x => x * .5), col(2)][ph % 6], f.kick * dt * 13, ...mixc(col(3), col(4), .35), f.snare * dt * 9, ...mixc(col(2), col(1), .5 + .5 * Math.sin(T * .5)), (.15 + f.slow) * dt * 5, ...col(3).map(x => x * 1.5), burst * .5];
+      const C = [...mixc(col(3), col(4), .1 + .3 * f.melody), f.voice * dt * 16, ...[col(1), col(2), col(0), col(3), col(1).map(x => x * .5), col(2)][((ph % 6) + 6) % 6], f.kick * dt * 13, ...mixc(col(3), col(4), .35), f.snare * dt * 9, ...mixc(col(2), col(1), .5 + .5 * Math.sin(T * .5)), (.15 + f.slow) * dt * 5, ...col(3).map(x => x * 1.5), burst * .5];
       const arr = (pr, vals) => { g.use(pr); const gl = g.gl; for (const n in vals) { const l = g.loc(n + '[0]'); if (l) (n === 'uF' ? gl.uniform2fv(l, vals[n]) : gl.uniform4fv(l, vals[n])); } };
       pass(prog.advect, v2, { ...base, uFade: Math.exp(-dt * .32) }, { uV: v, uD: v }); [v, v2] = [v2, v]; pass(prog.curl, cu, base, { uV: v });
       arr(prog.force, { uS: S, uF: F }); pass(prog.force, v2, base, { uV: v, uP: cu }); [v, v2] = [v2, v]; pass(prog.div, dv, base, { uV: v });

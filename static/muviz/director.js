@@ -5,7 +5,7 @@ import { WORLDS } from './worlds/index.js';
 import { PALETTES } from './palettes.js';
 
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
-export function dice(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+export function dice(seed) { let s = (seed * 2654435761) >>> 0 || 1; const roll = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; for (let i = 0; i < 8; i++) roll(); return roll; }
 
 function fit(id, s, map) {
   const w = WORLDS[id], L = w.likes, [lo, hi] = w.energy, off = Math.max(0, lo - s.energy, s.energy - hi);
@@ -29,7 +29,9 @@ const nearBar = (map, t) => { let b = map.bars[0]; for (const x of map.bars) if 
 export function plan(map, { seed = 1, hues = null, only = null } = {}) {
   const rnd = dice(seed), pals = choosePalettes(map, rnd, hues), ids = only || Object.keys(WORLDS), used = {}, looks = {}, acts = []; let last = null;
   const pick = (s, not = []) => {
-    const r = ids.map(id => [fit(id, s, map) - (used[id] || 0) * .55 + rnd() * .38 - (id === last || not.includes(id) ? 9 : 0), id]).sort((a, b) => b[0] - a[0])[0][1];
+    const luck = s === map.sections[0] ? .9 : .6; // openings are quiet more often than not: draw wider, or every song would start alike
+   
+    const r = ids.map(id => [fit(id, s, map) - (used[id] || 0) * .55 + rnd() * luck - (id === last || not.includes(id) ? 9 : 0), id]).sort((a, b) => b[0] - a[0])[0][1];
     used[r] = (used[r] || 0) + 1; last = r; return r;
   };
   // The main drop chooses first, so nothing spends its look too early.
@@ -45,7 +47,7 @@ export function plan(map, { seed = 1, hues = null, only = null } = {}) {
     const look = looks[s.label] || (looks[s.label] = { worlds: [], seed: rnd(), turns: 0 }); look.turns++;
     for (let k = 0; k < n; k++) {
       let a = marks[k], b = marks[k + 1]; if (n > 1 && b - a < 2) continue;
-      let w = look.worlds[k]; if (!w || w === last || (used[w] || 0) > 3) w = s === main && k === 0 && last !== star ? star : pick(s, s.start < main.start && used[star] < 2 ? [star] : []); look.worlds[k] = w; last = w;
+      let w = look.worlds[k]; if (!w || w === last || (used[w] || 0) >= 3) w = s === main && k === 0 && last !== star ? star : pick(s, s.start < main.start && used[star] < 2 ? [star] : []); else used[w]++; look.worlds[k] = w; last = w;
       const act = { a, b, world: w, seed: (look.seed + k * .37) % 1, pal, s, first: k === 0, turn: look.turns };
       // A build-up earns its own picture if it is long enough to climb.
       if (k === n - 1 && s.build && s.end - s.build > 5 && s.build - a > 6) { const t = nearBar(map, s.build); acts.push({ ...act, b: t }); const v = pick({ ...s, energy: .6 }, [star]); acts.push({ ...act, a: t, world: v, seed: rnd(), first: false, build: true }); } else acts.push(act);

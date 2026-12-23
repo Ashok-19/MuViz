@@ -1,7 +1,7 @@
 import { shaderWorld } from './base.js';
 // Storm: skimming a sea of cloud between great towers. Kicks light the towers from inside, snares are lightning, the voice is the dawn.
 export default {
-  shots: 4, energy: [.05, .85], likes: { pace: -0.2, build: 1, voice: .4, calm: .4, low: .3 },
+  shots: 4, energy: [.05, .85], likes: { pace: -0.2, build: 1, voice: .4, calm: .6, low: .3 },
   make: shaderWorld(`
 float top(vec2 x){float a=n2(x*.085+uSeed*30.),b=n2(x*.21+7.);float lane=x.x-2.*sin(x.y*.05);float clr=1.-exp(-lane*lane*.09);return -1.6+5.4*smoothstep(.44,.82,a*.7+b*.35)*(.8+.35*uLow)*clr+.7*b*clr;}
 float dens(vec3 q,int oct){float v=0.,a=.5;vec3 x=q*vec3(.55,.62,.55)+vec3(0.,-uTime*.03,uTime*.02);for(int i=0;i<oct;i++){v+=a*n3(x);x=x*2.13+vec3(3.1,1.7,5.3);a*=.5;}
