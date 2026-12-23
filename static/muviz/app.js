@@ -1,7 +1,9 @@
 // The player. Add a song, it plays, and the screen belongs to the music.
-import { Engine } from './engine.js';
+import { Stage } from './film/stage.js';
+import { Film } from './film/film.js';
+import { dream } from './film/dream.js';
+import { pack, browserRaster } from './film/letters.js';
 import { SongEar, LiveEar, IdleEar } from './listen.js';
-import { Show } from './director.js';
 import { PALETTES } from './palettes.js';
 import { readTags, aacFromMp4, isMp4 } from './tags.js';
 import * as store from './store.js';
@@ -12,11 +14,15 @@ const audio = new Audio(); audio.preload = 'auto'; audio.playsInline = true;
 let engine = null, show = null, ear = new IdleEar(), songs = [], now = null, map = null, token = 0, url = null, clock = 0, fade = 0, quietAt = 0, last = 0, lines = null, wake = null, ctx = null, tap = null;
 
 // ── Picture ──
+const raster = browserRaster(), typeset = (words, o) => pack(words, raster, o); let home = null;
 const canvas = $('stage');
 function startEngine() {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   if (!gl) { engine = null; return false; }
-  size(); engine = new Engine(gl, { pixels: phone ? 520000 : 950000, calm }); engine.show({ world: 'silk', shot: 0, seed: .37, how: 'cut', pal: PALETTES[0].c }); return true;
+  size(); engine = new Stage(gl, { pixels: phone ? 420000 : 950000, lamps: phone ? 10 : 18, calm }); engine.show(home || welcome()); return true;
+}
+// Behind the first page a quiet film is already running.
+function welcome() { home = new Film(dream({ calm: true }), { place: 'water', colour: 'moonlit', seed: 11 }); home.live = true; home.titleRect = null; return home;
 }
 function size() { const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(d, 1920 / Math.max(innerWidth, innerHeight)); canvas.width = Math.max(2, Math.round(innerWidth * k)); canvas.height = Math.max(2, Math.round(innerHeight * k)); engine?.resize(); drawShape(); }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); engine = null; });
@@ -45,11 +51,10 @@ function frame(ts) {
   if (live) { const t = audio.currentTime; if (!audio.paused) clock += dt; const e = t - clock; clock = Math.abs(e) > .18 ? t : clock + e * .08; }
   if (engine) {
     const paused = live && audio.paused, f = ear.update(clock, paused ? .001 : dt); f.dt = paused ? .0001 : dt;
-    if (live && show) { show.update(f, dt); if ((frame.n = (frame.n || 0) + 1) % 12 === 0) show.prepare(); }
     const near = live && map ? Math.min(1, Math.max(0, (map.duration - clock) / 1.6)) : 1; fade += ((paused ? .55 : 1) * near - fade) * (1 - Math.exp(-dt * 4));
     engine.frame(ear, f, f.dt, fade); adapt(ms);
   }
-  if (live) { if (!body.classList.contains('quiet')) paintSeek(); if (lines) sing(); if (quietAt && ts > quietAt && !audio.paused && !seeking) { body.classList.add('quiet'); quietAt = 0; } }
+  if (live) { if (!body.classList.contains('quiet')) paintSeek(); if (lines && !engine) sing(); if (quietAt && ts > quietAt && !audio.paused && !seeking) { body.classList.add('quiet'); quietAt = 0; } }
 }
 
 // ── Songs ──
@@ -117,11 +122,16 @@ async function hues(s) {
   } catch { return null; }
 }
 
-function stageShow() { if (!engine) return; const h = [...now.id].reduce((a, c) => (a * 33 + c.charCodeAt(0)) >>> 0, 5); ear = map ? new SongEar(map) : new LiveEar(tap, ctx.sampleRate); show = new Show(engine, ear, { map, seed: h + (now.plays || 0) * 7919, hues: now.hues }); show.prepare(); }
+// Every song has one film, and it is always the same one: made from its name, its cover, its words and its sound.
+let again = 0; const idSeed = id => [...id].reduce((a, c) => (a * 33 + c.charCodeAt(0)) >>> 0, 5) % 99991 + 1;
+function stageShow() {
+  ear = map ? new SongEar(map) : new LiveEar(tap, ctx.sampleRate); if (!engine) return; const s = now, info = { title: s.title, artist: s.artist, hues: s.hues, words: (s.lrc || []).map(l => l.w).join(' '), seed: idSeed(s.id) + again * 7919, typeset };
+  try { show = new Film(map || dream(), info); show.live = !map; show.lines = found; show.singing = singing; engine.show(show); fade = 0; } catch (e) { console.warn('MuViz: the film could not be made.', e); show = null; }
+}
 
 async function play(s, buf) {
   const me = ++token; unlock(); ctx?.resume?.(); if (awake) audio.pause(); lines = null; $('lyrics').hidden = true; $('words').className = ''; $('title').className = '';
-  now = null; map = null; ear = ear instanceof IdleEar ? ear : new IdleEar(); show = null; loading(s.title, .04);
+  now = null; map = null; found = null; again = 0; ear = ear instanceof IdleEar ? ear : new IdleEar(); if (show) engine?.show(home || welcome()); show = null; loading(s.title, .04); const heard = words(s);
   let file; try {
     if (s.remote) { file = await store.get('files', s.id); if (!file) { const r = await fetch(s.url); if (!r.ok) throw new Error('gone'); file = await r.blob(); store.put('files', s.id, file); } } else file = await store.get('files', s.id);
     if (!file) throw new Error('gone');
@@ -131,7 +141,7 @@ async function play(s, buf) {
     if (file.size > BIG) throw new Error('long'); buf ??= await file.arrayBuffer(); if (buf.byteLength > 90e6 && !isMp4(new Uint8Array(buf))) throw new Error('long'); progress(.1); const ab = await decode(buf); if (me !== token) return; if (ab.duration > 1500) throw new Error('long'); progress(.35);
     m = await study(ab); store.put('maps', s.id, { k: MAP_V, m });
   } catch (e) { console.warn('MuViz: playing without reading ahead.', e); m = null; }
-  if (me !== token) return; s.hues ??= await hues(s); if (me !== token) return;
+  if (me !== token) return; s.hues ??= await hues(s); await Promise.race([heard, new Promise(r => setTimeout(r, 1200))]); if (me !== token) return;
   if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(file); map = m; now = s; if (m) s.duration = m.duration;
   audio.src = url; if (!m && !listenLive()) { unplayable(s); return; }
   stageShow(); clock = 0; progress(1);
@@ -146,11 +156,11 @@ function listenLive() { try { if (!tap) { ctx = new (window.AudioContext || wind
 
 function began() {
   awake = true; const s = now; s.plays = (s.plays || 0) + 1; if (!s.remote) store.put('songs', s.id, s); body.classList.remove('loading'); body.classList.add('playing', 'quiet'); quietAt = 0;
-  for (const p of ['title', 'name']) { $(p).querySelector('b').textContent = s.title; $(p).querySelector('i').textContent = s.artist; } $('title').className = 'on'; setTimeout(() => { if (now === s) $('title').className = ''; }, 4200);
-  $('next').hidden = songs.length < 2; document.title = s.title + (s.artist ? ` · ${s.artist}` : ''); drawShape(); keepAwake(); words(s);
+  for (const p of ['title', 'name']) { $(p).querySelector('b').textContent = s.title; $(p).querySelector('i').textContent = s.artist; } if (!engine) { $('title').className = 'on'; setTimeout(() => { if (now === s) $('title').className = ''; }, 4200); }
+  $('next').hidden = songs.length < 2; document.title = s.title + (s.artist ? ` · ${s.artist}` : ''); drawShape(); keepAwake(); if (found) offer();
   if ('mediaSession' in navigator) { const a = coverUrl(s); navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, artwork: a ? [{ src: a }] : [] }); }
 }
-function stop() { token++; audio.pause(); now = null; map = null; show = null; lines = null; clock = 0; ear = new IdleEar(); body.classList.remove('playing', 'loading', 'quiet'); $('title').className = $('words').className = ''; engine?.show({ world: 'silk', shot: 0, seed: Math.random(), how: 'melt', secs: 1.5, pal: PALETTES[Math.floor(Math.random() * PALETTES.length)].c }); document.title = 'MuViz'; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); wake?.release?.().catch(() => {}); wake = null; list(); }
+function stop() { token++; audio.pause(); now = null; map = null; show = null; lines = null; clock = 0; ear = new IdleEar(); body.classList.remove('playing', 'loading', 'quiet'); $('title').className = $('words').className = ''; if (engine) { engine.show(home || welcome()); fade = 0; } document.title = 'MuViz'; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); wake?.release?.().catch(() => {}); wake = null; list(); }
 function next() { const i = songs.indexOf(now); if (songs.length > 1 && i >= 0) play(songs[(i + 1) % songs.length]); else stop(); }
 let waking = false;
 async function keepAwake() { if (waking || (wake && !wake.released) || !navigator.wakeLock) return; waking = true; try { const w = await navigator.wakeLock.request('screen'); if (now) wake = w; else w.release(); } catch { wake = null; } waking = false; }
@@ -171,7 +181,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && body.classList.contains('loading')) { stop(); return; }
   if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey || !now) return; const k = e.key.toLowerCase();
   if (k === ' ' && e.target.tagName === 'BUTTON') return; const jump = d => { audio.currentTime = Math.max(0, Math.min((audio.duration || 1e9) - .2, audio.currentTime + d)); stir(); };
-  const act = { ' ': toggle, k: toggle, arrowright: () => jump(5), arrowleft: () => jump(-5), arrowup: () => { audio.volume = Math.min(1, audio.volume + .06); }, arrowdown: () => { audio.volume = Math.max(0, audio.volume - .06); }, f: () => FS && full(), m: () => { audio.muted = !audio.muted; }, l: () => !$('lyrics').hidden && $('lyrics').click(), n: () => show?.skip(), escape: () => { if (!document.fullscreenElement) stop(); } }[k]; if (act) { e.preventDefault(); act(); }
+  const act = { ' ': toggle, k: toggle, arrowright: () => jump(5), arrowleft: () => jump(-5), arrowup: () => { audio.volume = Math.min(1, audio.volume + .06); }, arrowdown: () => { audio.volume = Math.max(0, audio.volume - .06); }, f: () => FS && full(), m: () => { audio.muted = !audio.muted; }, l: () => !$('lyrics').hidden && $('lyrics').click(), n: () => { if (show) { again++; stageShow(); } }, escape: () => { if (!document.fullscreenElement) stop(); } }[k]; if (act) { e.preventDefault(); act(); }
 });
 if ('mediaSession' in navigator) for (const [a, f] of [['play', () => audio.play()], ['pause', () => audio.pause()], ['nexttrack', next], ['seekto', d => { audio.currentTime = d.seekTime; }]]) try { navigator.mediaSession.setActionHandler(a, f); } catch { /* not offered here */ }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = performance.now(); pace.hold = 1; if (now && !audio.paused) keepAwake(); } });
@@ -191,8 +201,14 @@ $('seek').addEventListener('pointerdown', e => { seeking = true; $('seek').setPo
 // ── Lyrics: off unless you ask, and only when properly timed ones exist ──
 const pref = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* fine */ } } }; let found = null, singing = pref.get('muviz-lyrics') === '1';
 export function parseLrc(t) { const o = []; for (const l of t.split('\n')) { const w = l.replace(/\[[^\]]*\]|<[^>]*>/g, '').trim(); for (const m of l.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)) o.push({ t: +m[1] * 60 + +m[2], w }); } return o.sort((a, b) => a.t - b.t); }
-async function words(s) { found = null; if (!server) return; try { const r = await fetch(`/api/lyrics/?${new URLSearchParams({ title: s.title, artist: s.artist, duration: Math.round(s.duration || 0) })}`); if (r.status !== 200) return; const l = parseLrc(await r.text()); if (now !== s || l.length < 4) return; found = l; $('lyrics').hidden = false; $('lyrics').setAttribute('aria-pressed', singing); lines = singing ? found : null; } catch { /* no lyrics, no fuss */ } }
-$('lyrics').onclick = () => { singing = !singing; pref.set('muviz-lyrics', singing ? '1' : '0'); $('lyrics').setAttribute('aria-pressed', singing); lines = singing ? found : null; if (!lines) $('words').className = ''; };
+async function words(s) {
+  if (s.lrc) { found = s.lrc; return; } if (!server) return;
+  try { const r = await fetch(`/api/lyrics/?${new URLSearchParams({ title: s.title, artist: s.artist, duration: Math.round(s.duration || 0) })}`); if (r.status !== 200) return; const l = parseLrc(await r.text()); if (l.length < 4) return; Object.defineProperty(s, 'lrc', { value: l, configurable: true }); if (now && now !== s) return; found = l; if (now === s) offer(); } catch { /* no lyrics, no fuss */ }
+}
+// Words that arrive late join the film that is already running.
+function offer() { $('lyrics').hidden = false; $('lyrics').setAttribute('aria-pressed', singing); lines = singing ? found : null; if (show) { show.lines = found; show.singing = singing; } }
+$('lyrics').onclick = () => { singing = !singing; pref.set('muviz-lyrics', singing ? '1' : '0'); $('lyrics').setAttribute('aria-pressed', singing); lines = singing ? found : null; if (show) show.singing = singing; if (!lines) $('words').className = ''; };
+// Only used where the picture itself can't carry the words.
 function sing() { let i = -1; while (i + 1 < lines.length && lines[i + 1].t <= clock + .12) i++; const l = lines[i], w = $('words'), on = l && l.w && clock - l.t < 9; if (on && w.textContent !== l.w) w.textContent = l.w; w.className = on ? 'on' : ''; }
 
 // ── Links, and songs kept on the server ──

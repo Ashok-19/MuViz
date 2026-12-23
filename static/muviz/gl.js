@@ -65,7 +65,7 @@ export class GL {
   set(vals) {
     const g = this.gl; for (const n in vals) {
       const l = this.loc(n), v = vals[n]; if (!l) continue;
-      if (typeof v === 'number') g.uniform1f(l, v); else if (v.int !== undefined) g.uniform1i(l, v.int); else if (v.length === 2) g.uniform2fv(l, v); else if (v.length === 3) g.uniform3fv(l, v); else if (v.length === 4) g.uniform4fv(l, v); else if (v.length === 15) g.uniform3fv(l, v);
+      if (typeof v === 'number') g.uniform1f(l, v); else if (v.int !== undefined) g.uniform1i(l, v.int); else if (v.v4) g.uniform4fv(l, v.v4); else if (v.v3) g.uniform3fv(l, v.v3); else if (v.length === 16) g.uniformMatrix4fv(l, false, v); else if (v.length === 2) g.uniform2fv(l, v); else if (v.length === 3) g.uniform3fv(l, v); else if (v.length === 4) g.uniform4fv(l, v); else if (v.length === 15) g.uniform3fv(l, v);
     }
   }
   tex(unit, name, t) { const g = this.gl, l = this.loc(name); if (!l) return; g.activeTexture(g.TEXTURE0 + unit); g.bindTexture(g.TEXTURE_2D, t.tex || t); g.uniform1i(l, unit); }
