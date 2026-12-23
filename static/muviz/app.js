@@ -2,9 +2,10 @@
 import { LiveEar } from './listen.js';
 import { PALETTES } from './palettes.js';
 import { readTags, aacFromMp4, isMp4 } from './tags.js';
+import { parseLrc, lengthOf, drift, shift } from './lyrics.js';
 import * as store from './store.js';
 
-const $ = id => document.getElementById(id), body = document.body, server = body.dataset.server === '1', MAP_V = 3;
+const $ = id => document.getElementById(id), body = document.body, server = body.dataset.server === '1', MAP_V = 4;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(pointer: coarse)').matches;
 const audio = new Audio(); audio.preload = 'auto'; audio.playsInline = true;
 let ear = null, songs = [], now = null, map = null, token = 0, url = null, clock = 0, quietAt = 0, last = 0, lines = null, wake = null, ctx = null, tap = null;
@@ -12,7 +13,7 @@ let ear = null, songs = [], now = null, map = null, token = 0, url = null, clock
 // ── Picture ──
 // The painter works in a thread of its own where the browser can do that, and on this page where it can't.
 let canvas = $('stage'), filming = false, made = null, post = null, painter = null, handed = false, seen = [2, 2];
-const opt = { pixels: phone ? 420000 : 950000, lamps: phone ? 10 : 18, calm }, sorry = 'This browser cannot draw the visuals. The music will still play.';
+const opt = { pixels: phone ? 420000 : 950000, small: phone, calm }, sorry = 'This browser cannot draw the visuals. The music will still play.';
 function news(m) {
   if (m.none) { here(); return; } if (m.up) body.classList.add('drawn'); if (m.film) { filming = true; made?.(m.film); }
   if (m.lost || m.broken) { filming = false; made?.(null); }
@@ -72,7 +73,7 @@ async function add(files) {
     const id = `${f.name}|${f.size}`, old = songs.find(s => s.id === id); if (old) { first ??= old; continue; }
     if (!first) loading(readTags(new ArrayBuffer(0), f.name).title, 0);
     let buf = null; try { if (f.size < BIG) buf = await f.arrayBuffer(); else await f.slice(0, 1).arrayBuffer(); } catch { if (!first) { stop(); say('That file could not be opened.'); } continue; }
-    const t = readTags(buf || new ArrayBuffer(0), f.name), s = { id, title: t.title, artist: t.artist, cover: t.cover, duration: 0, added: stamp - i, plays: 0 };
+    const t = readTags(buf || new ArrayBuffer(0), f.name), s = { id, title: t.title, artist: t.artist, cover: t.cover, genre: t.genre, duration: 0, added: stamp - i, plays: 0 };
     songs.unshift(s); if (i) { songs.sort((a, b) => b.added - a.added); } const file = !buf ? f : new Blob([buf], { type: f.type || (/\.mp3$/i.test(f.name) ? 'audio/mpeg' : '') });
     await store.put('files', id, file); store.put('songs', id, s); if (!first) { first = s; started = true; play(s, buf); }
   }
@@ -110,17 +111,17 @@ async function hues(s) {
   } catch { return null; }
 }
 
-// Every song has one film, and it is always the same one: made from its name, its cover, its words and its sound.
-// Other songs' places are passed along, so that two songs you play don't end up in the same place while there are free ones.
-let again = 0; const idSeed = id => [...id].reduce((a, c) => (a * 33 + c.charCodeAt(0)) >>> 0, 5) % 99991 + 1, spots = store.memo('muviz-places');
+// A song's world grows out of its sound, its words and its cover, and it is the same world every time you play it, each time in another light.
+// The choices behind the other songs' worlds are passed along, so that a new one can keep away from all of them.
+let again = 0; const spots = store.memo('muviz-worlds', 200);
 function stageShow() {
-  const s = now, mine = again ? null : spots.get(s.id), taken = {}; for (const [id, v] of spots.all()) if (id !== s.id || again) for (const k of [v.place, v.place + '/' + v.colour]) taken[k] = (taken[k] || 0) + (id === s.id ? 2 : 1); ear = map ? null : new LiveEar(tap, ctx.sampleRate); if (!post) return Promise.resolve();
-  const done = new Promise(res => { made = v => { made = null; if (v && now === s) spots.set(s.id, v); res(); }; setTimeout(res, 4000); });
-  post({ song: { map, info: { title: s.title, artist: s.artist, hues: s.hues, words: (s.lrc || []).map(l => l.w).join(' '), seed: idSeed(s.id) + again * 7919, taken, ...mine }, words: { lines: found, on: singing } } }); return done;
+  const s = now, genes = spots.get(s.id), others = spots.all().filter(([id]) => id !== s.id).slice(-30).map(([, v]) => v); ear = map ? null : new LiveEar(tap, ctx.sampleRate); if (!post) return Promise.resolve();
+  const done = new Promise(res => { made = v => { made = null; if (v && now === s) spots.set(s.id, v.genes); res(); }; setTimeout(res, 9000); });
+  post({ song: { map, info: { title: s.title, artist: s.artist, genre: s.genre, hues: s.hues, words: (s.lrc || []).map(l => l.w).join(' '), theme: (s.plays || 0) + again, genes, others }, words: { lines: found, on: singing } } }); return done;
 }
 
 async function play(s, buf) {
-  const me = ++token; unlock(); ctx?.resume?.(); if (awake) audio.pause(); lines = null; $('lyrics').hidden = true; $('words').className = ''; $('title').className = '';
+  const me = ++token; unlock(); ctx?.resume?.(); if (awake) audio.pause(); lines = null; tell('look'); $('words').className = ''; $('title').className = '';
   now = null; map = null; ear = null; found = null; again = 0; filming = false; post?.({ idle: 'wait' }); loading(s.title, .04); const heard = words(s);
   let file; try {
     if (s.remote) { file = await store.get('files', s.id); if (!file) { const r = await fetch(s.url); if (!r.ok) throw new Error('gone'); file = await r.blob(); store.put('files', s.id, file); } } else file = await store.get('files', s.id);
@@ -132,7 +133,7 @@ async function play(s, buf) {
     m = await study(ab); store.put('maps', s.id, { k: MAP_V, m });
   } catch (e) { console.warn('MuViz: playing without reading ahead.', e); m = null; }
   if (me !== token) return; s.hues ??= await hues(s); await Promise.race([heard, new Promise(r => setTimeout(r, 1500))]); if (me !== token) return;
-  if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(file); map = m; now = s; if (m) s.duration = m.duration;
+  if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(file); map = m; now = s; if (m) { const met = Math.abs((s.duration || 0) - m.duration) < 3; s.duration = m.duration; if (found) fit(s); else if (!met && server) { await Promise.race([words(s, true), new Promise(r => setTimeout(r, 2500))]); if (me !== token) return; } } else if (!found) heard.then(() => { if (me === token && !found) tell('none'); });
   audio.src = url; if (!m && !listenLive()) { unplayable(s); return; }
   clock = 0; progress(1); await stageShow(); if (me !== token) return;
   try { await audio.play(); if (me === token) began(); } catch (e) {
@@ -147,7 +148,7 @@ function listenLive() { try { if (!tap) { ctx = new (window.AudioContext || wind
 function began() {
   awake = true; const s = now; s.plays = (s.plays || 0) + 1; if (!s.remote) store.put('songs', s.id, s); body.classList.remove('loading'); body.classList.add('playing', 'quiet'); quietAt = 0;
   for (const p of ['title', 'name']) { $(p).querySelector('b').textContent = s.title; $(p).querySelector('i').textContent = s.artist; } if (!filming) { $('title').className = 'on'; setTimeout(() => { if (now === s) $('title').className = ''; }, 4200); }
-  $('next').hidden = songs.length < 2; document.title = s.title + (s.artist ? ` · ${s.artist}` : ''); drawShape(); keepAwake(); if (found) offer();
+  if (state === 'look' && !server) tell('none'); $('next').hidden = songs.length < 2; document.title = s.title + (s.artist ? ` · ${s.artist}` : ''); drawShape(); keepAwake(); if (found) offer();
   if ('mediaSession' in navigator) { const a = coverUrl(s); navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, artwork: a ? [{ src: a }] : [] }); }
 }
 function stop() { token++; audio.pause(); now = null; map = null; lines = null; clock = 0; ear = null; filming = false; made?.(null); body.classList.remove('playing', 'loading', 'quiet'); $('title').className = $('words').className = ''; post?.({ idle: 'home' }); document.title = 'MuViz'; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); wake?.release?.().catch(() => {}); wake = null; list(); }
@@ -171,7 +172,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && body.classList.contains('loading')) { stop(); return; }
   if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey || !now) return; const k = e.key.toLowerCase();
   if (k === ' ' && e.target.tagName === 'BUTTON') return; const jump = d => { audio.currentTime = Math.max(0, Math.min((audio.duration || 1e9) - .2, audio.currentTime + d)); stir(); };
-  const act = { ' ': toggle, k: toggle, arrowright: () => jump(5), arrowleft: () => jump(-5), arrowup: () => { audio.volume = Math.min(1, audio.volume + .06); }, arrowdown: () => { audio.volume = Math.max(0, audio.volume - .06); }, f: () => FS && full(), m: () => { audio.muted = !audio.muted; }, l: () => !$('lyrics').hidden && $('lyrics').click(), n: () => { again++; stageShow(); }, escape: () => { if (!document.fullscreenElement) stop(); } }[k]; if (act) { e.preventDefault(); act(); }
+  const act = { ' ': toggle, k: toggle, arrowright: () => jump(5), arrowleft: () => jump(-5), arrowup: () => { audio.volume = Math.min(1, audio.volume + .06); }, arrowdown: () => { audio.volume = Math.max(0, audio.volume - .06); }, f: () => FS && full(), m: () => { audio.muted = !audio.muted; }, l: () => $('lyrics').click(), n: () => { again++; stageShow(); }, escape: () => { if (!document.fullscreenElement) stop(); } }[k]; if (act) { e.preventDefault(); act(); }
 });
 if ('mediaSession' in navigator) for (const [a, f] of [['play', () => audio.play()], ['pause', () => audio.pause()], ['nexttrack', next], ['seekto', d => { audio.currentTime = d.seekTime; }]]) try { navigator.mediaSession.setActionHandler(a, f); } catch { /* not offered here */ }
 document.addEventListener('visibilitychange', () => { post?.({ now: { clock, live: !!now, paused: audio.paused, near: 1, hidden: document.hidden } }); if (!document.hidden) { last = performance.now(); if (now && !audio.paused) keepAwake(); } });
@@ -190,14 +191,25 @@ $('seek').addEventListener('pointerdown', e => { seeking = true; $('seek').setPo
 
 // ── Lyrics: part of the picture whenever properly timed ones exist, unless you turn them off ──
 const pref = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* fine */ } } }; let found = null, singing = pref.get('muviz-words') !== 'off';
-export function parseLrc(t) { const o = []; for (const l of t.split('\n')) { const w = l.replace(/\[[^\]]*\]|<[^>]*>/g, '').trim(); for (const m of l.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)) o.push({ t: +m[1] * 60 + +m[2], w }); } return o.sort((a, b) => a.t - b.t); }
-async function words(s) {
-  if (s.lrc) { found = s.lrc; return; } if (!server) return;
-  try { const r = await fetch(`/api/lyrics/?${new URLSearchParams({ title: s.title, artist: s.artist, duration: Math.round(s.duration || 0) })}`); if (r.status !== 200) return; const l = parseLrc(await r.text()); if (l.length < 4) return; Object.defineProperty(s, 'lrc', { value: l, configurable: true }); if (now && now !== s) return; found = l; if (now === s) offer(); } catch { /* no lyrics, no fuss */ }
+let state = 'look', asked = 0;
+/** The Lyrics button is always there, and always says where things stand. */
+function tell(to) { state = to; const b = $('lyrics'); b.dataset.state = to; b.setAttribute('aria-pressed', to === 'have' && singing); b.querySelector('span').textContent = to === 'none' ? 'No lyrics' : 'Lyrics'; b.setAttribute('aria-label', to === 'have' ? 'Lyrics' : to === 'none' ? 'No lyrics found for this song' : 'Looking for lyrics'); }
+/** once: the song's length is known by now, which finds the right recording more often than its name alone. */
+async function words(s, again = false) {
+  const me = ++asked, over = v => { if (me === asked && (!now || now === s)) tell(v); }; if (s.lrc) { found = s.lrc; over('have'); return; } if (!server) { over('none'); return; }
+  try {
+    const r = await fetch(`/api/lyrics/?${new URLSearchParams({ title: s.title, artist: s.artist, duration: Math.round(s.duration || 0) })}`), text = r.status === 200 ? await r.text() : '', l = parseLrc(text);
+    if (l.length < 4) { if (again || s.duration) over('none'); return; } Object.defineProperty(s, 'lrc', { value: l, configurable: true }); Object.defineProperty(s, 'lrcLength', { value: lengthOf(text), configurable: true }); if (now && now !== s) return; found = l; over('have'); if (map && now === s) fit(s); if (now === s && found) offer();
+  } catch { over('none'); }
 }
-// Words that arrive late join the film that is already running.
-function offer() { $('lyrics').hidden = false; $('lyrics').setAttribute('aria-pressed', singing); lines = singing ? found : null; post?.({ words: { lines: found, on: singing } }); }
-$('lyrics').onclick = () => { singing = !singing; pref.set('muviz-words', singing ? 'on' : 'off'); $('lyrics').setAttribute('aria-pressed', singing); lines = singing ? found : null; post?.({ words: { on: singing } }); if (!lines) $('words').className = ''; };
+// Another recording of the same song can start earlier or later: move the words to where the voice is.
+function fit(s) { if (!map || !s.lrc) return; if (s.off === undefined) { const d = drift(s.lrc, map, s.lrcLength); Object.defineProperty(s, 'off', { value: d.lost ? null : d.by, configurable: true }); } found = s.off === null ? null : shift(s.lrc, s.off); if (!found) { lines = null; tell('none'); } }
+// Words that arrive late join the world that is already there.
+function offer() { tell('have'); lines = singing ? found : null; post?.({ words: { lines: found, on: singing } }); }
+$('lyrics').onclick = () => {
+  if (state === 'look') { say('Still looking for this song’s lyrics.'); return; } if (state === 'none') { const s = now; say('No timed lyrics were found for this song.', server && s ? 'Look again' : null, () => { tell('look'); words(s, true); }, 5200); return; }
+  singing = !singing; pref.set('muviz-words', singing ? 'on' : 'off'); tell('have'); lines = singing ? found : null; post?.({ words: { on: singing } }); if (!lines) $('words').className = '';
+};
 // Only used where the picture itself can't carry the words.
 function sing() { let i = -1; while (i + 1 < lines.length && lines[i + 1].t <= clock + .12) i++; const l = lines[i], w = $('words'), on = l && l.w && clock - l.t < 9; if (on && w.textContent !== l.w) w.textContent = l.w; w.className = on ? 'on' : ''; }
 

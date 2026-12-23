@@ -146,7 +146,8 @@ export function pack(m) {
 /** Grow one form in up to four sizes, each with half the detail of the one before: near, middle, far, and hardly there. */
 export function grow(kind, h, seed, size = 64, levels = 4) {
   const r = dice(seed); if (kind === 'thread') return [[1, 7], [3, 5], [7, 3], [14, 3]].slice(size > 60 ? 0 : 1).map(([k, m]) => pack(thread(h, dice(seed), k, m))); if (kind === 'veil') return [[90, 60], [44, 28], [22, 14], [11, 7]].slice(size > 60 ? 0 : 1).map(([a, b]) => pack(veil(h, dice(seed), a, b)));
-  const f = (THINGS[kind] || GROWTH[kind])(h, r), out = []; for (let l = 0; l < levels; l++) { const m = skin(f, Math.max(9, Math.round(size / (1 << l)))); if (m.idx.length < 60) break; out.push(pack(m)); if (size / (1 << l) <= 9) break; } if (!out.length) return grow('pebble', h, seed + 1, size, levels); return out;
+  const f = (THINGS[kind] || GROWTH[kind])(h, r), out = []; for (let l = 0; l < levels; l++) { let m = skin(f, Math.max(9, Math.round(size / (1 << l)))); if (!l && m.pos.length > 9e4) { size *= Math.sqrt(9e4 / m.pos.length) * .97; m = skin(f, Math.round(size)); } // thirty thousand points are enough for anything
+    if (m.idx.length < 90) break; out.push(pack(m)); if (size / (1 << l) <= 9) break; } if (!out.length) return grow('pebble', h, seed + 1, size, levels); return out;
 }
 void ss;
 /** A plainer version of the same habits, for things that appear by the hundred: detail nobody can see only turns into noise. */

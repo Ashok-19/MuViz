@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { analyse } from '../static/muviz/analyse.js'; import { SongEar, LiveEar, IdleEar } from '../static/muviz/listen.js'; import { Film } from '../static/muviz/film/film.js';
+import { analyse } from '../static/muviz/analyse.js'; import { SongEar, LiveEar, IdleEar } from '../static/muviz/listen.js';  import { World } from '../static/muviz/world/world.js';
 import { EDM, BALLAD, WALTZ, RAP, SR } from './synth.mjs';
 const make = s => ({ ...s, map: analyse(s.L, s.R, SR) }), S = { edm: make(EDM()), ballad: make(BALLAD()), waltz: make(WALTZ()), rap: make(RAP()) };
 const octave = (a, b) => Math.min(...[.5, 1, 2].map(k => Math.abs(a * k - b) / b));
@@ -11,7 +11,7 @@ test('tension climbs before a drop and is gone after it', () => { const e = new 
 test('tells calm from loud', () => { const at = t => S.edm.map.sections.findLast(s => s.start <= t).energy; assert.ok(at(50) > .7); assert.ok(at(5) < .45); });
 test('hears a voice', () => { const e = new SongEar(S.edm.map), avg = (a, b) => { let s = 0, n = 0; for (let t = a; t < b; t += .05) { s += e.curve('voice', t); n++; } return s / n; }, m = S.edm.marks; assert.ok(avg(m[1].t + 1, m[2].t - 1) > avg(m[0].t + 1, m[1].t - 1) * 1.3); });
 test('survives silence, noise, one second and a missing channel', () => {
-  for (const a of [new Float32Array(SR * 20), new Float32Array(SR).fill(.1), Float32Array.from({ length: SR * 12 }, () => Math.random() - .5), new Float32Array(300)]) { const m = analyse(a, a, SR); for (const c of Object.values(m.curves)) assert.ok(c.every(Number.isFinite)); const p = new Film(m, { seed: 3 }); assert.ok(p.places.length >= 1 && Number.isFinite(p.length)); const e = new SongEar(m); for (const t of [0, .5, 99, -1]) for (const v of Object.values(e.update(t, .016))) assert.ok(Number.isFinite(v)); }
+  for (const a of [new Float32Array(SR * 20), new Float32Array(SR).fill(.1), Float32Array.from({ length: SR * 12 }, () => Math.random() - .5), new Float32Array(300)]) { const m = analyse(a, a, SR); for (const c of Object.values(m.curves)) assert.ok(c.every(Number.isFinite)); const w = new World(m, { seed: 3 }); assert.ok(w.shots.length >= 1 && w.scenes.length >= 1); const e = new SongEar(m); for (const t of [0, .5, 99, -1]) for (const v of Object.values(e.update(t, .016))) assert.ok(Number.isFinite(v)); }
 });
 test('listens live when a song cannot be read ahead', () => {
   const s = S.rap, hz = SR / 2048; let t = 0; const a = { fftSize: 2048, frequencyBinCount: 1024, getFloatFrequencyData(o) { const e = Math.floor(t * SR); for (let k = 0; k < o.length; k += 1) { o[k] = -140; } for (let k = 2; k < 1000; k = Math.ceil(k * 1.12)) { let r = 0, i = 0; for (let j = 0; j < 2048; j += 4) { const v = s.L[e - 2048 + j] || 0, w = .5 - .5 * Math.cos(Math.PI * j / 1024); r += v * w * Math.cos(2 * Math.PI * k * j / 2048); i += v * w * Math.sin(2 * Math.PI * k * j / 2048); } const d = 20 * Math.log10(Math.hypot(r, i) / 512 + 1e-9); for (let q = k; q < Math.min(1024, k * 1.12); q++) o[q] = d; } } };

@@ -12,7 +12,7 @@ export const WORDS = [
   W(b('burn\\w*|fires?|flames?|hot|heat|blaze|ashes|smoke|fuego|thee|aag|neruppu'), 'burn', 'flame', -.05, .4), W(/தீ(?![\u0B80-\u0BFF])|நெருப்பு|आग/gu, 'burn', 'flame', 0, .4),
   W(b('break\\w*|broke\\w*|torn|tear|apart|shatter\\w*|crash\\w*|fight\\w*|war|kill\\w*|gun|shoot|hit|smash'), 'shatter', 'bolt', -.35, .45),
   W(b('grow\\w*|flowers?|rose|roses|garden|bloom\\w*|spring|petals?|gabriela|flor|phool|malar|poo'), 'bloom', 'flower', .35), W(/பூ(?![\u0B80-\u0BFF])|மலர்|फूल/gu, 'bloom', 'flower', .35),
-  W(b('love\\w*|lover|kiss\\w*|touch|together|darling|baby|hold me|kadhal|kaadhal|dil|pyaa?r|ishq|mohabbat|amor|corazon'), 'meet', 'heart', .22), W(/காதல்|முத்த|இதய|दिल|प्यार|इश्क/gu, 'meet', 'heart', .22),
+  W(b('hearts?|love\\w*|lover|kiss\\w*|touch|together|darling|baby|hold me|kadhal|kaadhal|dil|pyaa?r|ishq|mohabbat|amor|corazon'), 'meet', 'heart', .22), W(/காதல்|முத்த|இதய|दिल|प्यार|इश्क/gu, 'meet', 'heart', .22),
   W(b('alone|lonely|without|gone|miss|anymore|goodbye|leave|leaving|left|used to|never|lost|empty|nobody|tanha|akela'), 'part', 'figure', -.75, -.15), W(/தனிமை|பிரிவு|तन्हा|अकेल/gu, 'part', 'figure', -.6),
   W(b('danc\\w*|party|move|groove|shake|baila\\w*|naach\\w*|nach|celebrat\\w*|fiesta|monica|kuthu|aattam'), 'dance', null, .5, .35), W(/ஆட்ட|கூத்து|नाच/gu, 'dance', null, .5, .35),
   W(b('run\\w*|drive|driving|road|car|cars|fast|speed|ride|highway|chase\\w*|race|train'), 'run', null, .05, .3),

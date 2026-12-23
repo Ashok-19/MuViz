@@ -16,7 +16,7 @@ function id3(b) {
     const id = str(b, i, v === 2 ? 3 : 4); if (!/^[A-Z0-9]{3,4}$/.test(id)) break;
     const n = v === 2 ? b[i + 3] << 16 | b[i + 4] << 8 | b[i + 5] : v === 4 ? (b[i + 4] & 127) << 21 | (b[i + 5] & 127) << 14 | (b[i + 6] & 127) << 7 | b[i + 7] & 127 : u32(b, i + 4); const d = b.subarray(i + H, Math.min(end, i + H + n)); i += H + n; if (!n) continue;
     const enc = ['latin1', 'utf-16', 'utf-16be', 'utf-8'][d[0]] || 'utf-8';
-    if (/^T(IT2|T2)$/.test(id)) out.title = txt(d.subarray(1), enc); else if (/^T(PE1|P1)$/.test(id)) out.artist = txt(d.subarray(1), enc);
+    if (/^T(IT2|T2)$/.test(id)) out.title = txt(d.subarray(1), enc); else if (/^T(PE1|P1)$/.test(id)) out.artist = txt(d.subarray(1), enc); else if (/^T(CON|CO)$/.test(id)) out.genre = txt(d.subarray(1), enc).replace(/^\((\d+)\)$/, '');
     else if ((id === 'APIC' || id === 'PIC') && !out.cover) {
       let j = 1, mime = 'image/jpeg'; if (id === 'PIC') { mime = str(d, 1, 3) === 'PNG' ? 'image/png' : mime; j = 4; } else { while (j < d.length && d[j]) j++; mime = str(d, 1, j - 1) || mime; j++; } j++;
       if (d[0] === 1 || d[0] === 2) { while (j + 1 < d.length && (d[j] || d[j + 1])) j += 2; j += 2; } else { while (j < d.length && d[j]) j++; j++; } if (d.length - j > 100) out.cover = new Blob([d.slice(j)], { type: mime });
@@ -29,7 +29,7 @@ function flac(b) {
   if (str(b, 0, 4) !== 'fLaC') return null; const out = {}; let i = 4, last = false; const le = k => b[k] | b[k + 1] << 8 | b[k + 2] << 16 | b[k + 3] << 24;
   while (!last && i + 4 < b.length) {
     last = !!(b[i] & 128); const type = b[i] & 127, n = b[i + 1] << 16 | b[i + 2] << 8 | b[i + 3], s = i + 4; i = s + n; if (i > b.length) break;
-    if (type === 4) { let j = s + 4 + le(s), c = le(j); j += 4; while (c-- > 0 && j < i) { const l = le(j), t = txt(b.subarray(j + 4, j + 4 + l)); j += 4 + l; const m = t.match(/^(title|artist)=(.*)$/i); if (m) out[m[1].toLowerCase()] ??= m[2]; } }
+    if (type === 4) { let j = s + 4 + le(s), c = le(j); j += 4; while (c-- > 0 && j < i) { const l = le(j), t = txt(b.subarray(j + 4, j + 4 + l)); j += 4 + l; const m = t.match(/^(title|artist|genre)=(.*)$/i); if (m) out[m[1].toLowerCase()] ??= m[2]; } }
     if (type === 6 && !out.cover) { let j = s + 4; const ml = u32(b, j), mime = str(b, j + 4, ml); j += 4 + ml; j += 4 + u32(b, j) + 16; const l = u32(b, j); out.cover = new Blob([b.slice(j + 4, j + 4 + l)], { type: mime }); }
   }
   return out;
@@ -41,7 +41,7 @@ function find(b, from, ...path) { let r = from; for (const p of path) { let hit 
 export const isMp4 = b => str(b, 4, 4) === 'ftyp';
 function mp4(b) {
   if (!isMp4(b)) return null; const out = {}, l = find(b, { a: 0, z: b.length }, 'moov', 'udta', 'meta', 'ilst'); if (!l) return out;
-  for (const x of boxes(b, l.a, l.z)) { const d = find(b, x, 'data'); if (!d) continue; const v = b.subarray(d.a + 8, d.z); if (x.type === '\xa9nam') out.title = txt(v); if (x.type === '\xa9ART') out.artist = txt(v); if (x.type === 'covr' && v.length > 100) out.cover = new Blob([v.slice()], { type: v[0] === 0x89 ? 'image/png' : 'image/jpeg' }); }
+  for (const x of boxes(b, l.a, l.z)) { const d = find(b, x, 'data'); if (!d) continue; const v = b.subarray(d.a + 8, d.z); if (x.type === '\xa9nam') out.title = txt(v); if (x.type === '\xa9ART') out.artist = txt(v); if (x.type === '\xa9gen') out.genre = txt(v); if (x.type === 'covr' && v.length > 100) out.cover = new Blob([v.slice()], { type: v[0] === 0x89 ? 'image/png' : 'image/jpeg' }); }
   return out;
 }
 /** Pull the AAC track out of an MP4, video or not, as a plain .aac stream that every browser can decode. */
@@ -66,4 +66,4 @@ export function aacFromMp4(b) {
   return null;
 }
 
-export function readTags(buf, name) { const b = new Uint8Array(buf), guess = fromName(name); let t = null; try { t = id3(b) || flac(b) || mp4(b); } catch { t = null; } return { title: t?.title || guess.title, artist: t?.artist || (t?.title ? '' : guess.artist), cover: t?.cover || null }; }
+export function readTags(buf, name) { const b = new Uint8Array(buf), guess = fromName(name); let t = null; try { t = id3(b) || flac(b) || mp4(b); } catch { t = null; } return { title: t?.title || guess.title, artist: t?.artist || (t?.title ? '' : guess.artist), cover: t?.cover || null, genre: t?.genre || '' }; }
