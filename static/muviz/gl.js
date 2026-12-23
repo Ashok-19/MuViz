@@ -33,9 +33,9 @@ float fbm3(vec3 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n3(p);p=p*2.03+vec3
 vec3 pal(float t){t=sat(t)*4.;return t<1.?mix(uPal[0],uPal[1],t):t<2.?mix(uPal[1],uPal[2],t-1.):t<3.?mix(uPal[2],uPal[3],t-2.):mix(uPal[3],uPal[4],t-3.);}
 // Only the colourful middle of the ramp, going round without a seam.
 vec3 hue(float t){t=fract(t)*3.;return t<1.?mix(uPal[1],uPal[2],smoothstep(0.,1.,t)):t<2.?mix(uPal[2],uPal[3],smoothstep(0.,1.,t-1.)):mix(uPal[3],uPal[1],smoothstep(0.,1.,t-2.));}
-float band(float x){return texture(uNow,vec2(sat(x)*.96+.02,.5)).x;}
+float band(float x){return textureLod(uNow,vec2(sat(x)*.96+.02,.5),0.).x;}
 // The spectrum s seconds from now: negative is the past, positive is what is about to be heard.
-float ahead(float x,float s){return texture(uBands,vec2(sat(x)*.96+.02,(clamp(s,-3.9,8.6)*20.+80.5+uFrac)/256.)).x*1.2;}
+float ahead(float x,float s){return textureLod(uBands,vec2(sat(x)*.96+.02,(clamp(s,-3.9,8.6)*20.+80.5+uFrac)/256.),0.).x*1.2;}
 float curve(int k,float s){return texelFetch(uLines,ivec2(int(clamp(s,-3.9,8.6)*20.+80.+uFrac),k),0).x;}
 float line(int k,float s){float x=clamp(s,-3.9,8.6)*20.+80.+uFrac,i=floor(x);return mix(texelFetch(uLines,ivec2(int(i),k),0).x,texelFetch(uLines,ivec2(int(i)+1,k),0).x,x-i);}
 `;
