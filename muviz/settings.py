@@ -103,15 +103,16 @@ STORAGES = {
     },
 }
 WHITENOISE_USE_FINDERS = True
-WHITENOISE_MAX_AGE = 0 if DEBUG else 3600
+WHITENOISE_MAX_AGE = 0 if DEBUG else 60  # short, so an update never mixes old and new scripts
 
 # Media files (uploads)
 MEDIA_URL = '/media/'
 MEDIA_ROOT = Path(os.getenv('MEDIA_ROOT', str(BASE_DIR / 'media')))
 
-# Audio upload constraints
-MAX_UPLOAD_SIZE = 50 * 1024 * 1024  # 50MB
-ALLOWED_AUDIO_EXTENSIONS = ['.mp3', '.wav', '.ogg', '.flac', '.aac', '.m4a', '.webm']
+# Listeners' songs stay in their own browser. Songs fetched from links, and any
+# uploaded with earlier versions, are listed only where the server is yours alone.
+SHARED_LIBRARY = env_bool('SHARED_LIBRARY', DEBUG)
+MAX_UPLOAD_SIZE = 50 * 1024 * 1024  # largest file fetched from a link
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

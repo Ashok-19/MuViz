@@ -1,3 +1,4 @@
+import hashlib
 import html
 import re
 from dataclasses import dataclass
@@ -53,6 +54,24 @@ class LyricsService:
             track.save(update_fields=['lyrics_lrc'])
 
         return ResolvedLyrics(lrc=marked_lrc, synced=True, provider=resolved.provider)
+
+    @classmethod
+    def find(cls, raw_title: str, raw_artist: str, duration: float | None) -> str:
+        """Timed lyrics by name alone, for songs that never leave the listener's device."""
+        title, artist = cls.infer_title_artist(raw_title, raw_artist)
+        if not title:
+            return ''
+        key = 'muviz:lrc:' + hashlib.sha256(f'{title}|{artist}|{round(duration or 0)}'.casefold().encode()).hexdigest()
+        known = cache.get(key)
+        if known is not None:
+            return known
+        resolved = cls.fetch_from_lrclib(title, artist, duration)
+        # The second source matches loosely, so it is only asked when the artist is known.
+        if not resolved and artist:
+            resolved = cls.fetch_from_syncedlyrics(title, artist, duration)
+        lrc = cls.strip_cache_marker(resolved.lrc) if resolved else ''
+        cache.set(key, lrc, 86400 if lrc else cls.MISS_CACHE_SECONDS)
+        return lrc
 
     @classmethod
     def miss_cache_key(cls, track_id, title: str, artist: str) -> str:
