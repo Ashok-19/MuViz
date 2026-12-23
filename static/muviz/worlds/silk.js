@@ -38,6 +38,6 @@ export default {
   shots: 3, energy: [0, .75], likes: { pace: -0.4, voice: 1, calm: .6 },
   make: (g, E) => {
     const back = g.program(BACK), silk = g.program(FRAG, VERT);
-    return { programs: [back, silk], look: { bloom: .12 }, draw(t, f, u) { const gl = g.gl; g.add(false); g.to(t); g.use(back, u); E.bindData(); g.fill(); g.use(silk, u); E.bindData(); g.add(true); gl.bindVertexArray(g.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, COLS * 2, ROWS); g.add(false); } };
+    return { programs: [back, silk], look: { bloom: .1, expose: .82 }, draw(t, f, u) { const gl = g.gl; g.add(false); g.to(t); g.use(back, u); E.bindData(); g.fill(); g.use(silk, u); E.bindData(); g.add(true); gl.bindVertexArray(g.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, COLS * 2, ROWS); g.add(false); } };
   }
 };
