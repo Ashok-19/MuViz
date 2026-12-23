@@ -16,8 +16,8 @@ test('any answers can stand together: every space, law, camera and matter gives 
 });
 test('every way of growing and every thing the words can call up is a real form', () => { const t = read(S.edm, {}); for (const k of [...Object.keys(GROWTH), 'thread', 'veil', ...Object.keys(THINGS)]) { const L = grow(k, habits(dice(7), t), 9, 26); assert.ok(L.length && L[0].i.length > 60 && L[0].R > .15 && L[0].R < 2, k); } });
 test('a dull lump is told from a form worth looking at', () => {
-  const ball = (x, y, z) => Math.hypot(x, y, z) - .7, shell = (x, y, z) => Math.abs(Math.hypot(x, y, z) - .6) - .1, cross = (x, y, z) => Math.min(Math.max(Math.abs(x), Math.abs(y)), Math.max(Math.abs(y), Math.abs(z)), Math.max(Math.abs(x), Math.abs(z))) - .13;
-  assert.ok(judge(ball) < .3); assert.ok(judge(shell) < .3, 'what is hidden inside does not count'); assert.ok(judge((x, y, z) => Math.max(cross(x, y, z), Math.hypot(x, y, z) - 1)) > .6);
+  const ball = (x, y, z) => Math.hypot(x, y, z) - .7, shell = (x, y, z) => Math.abs(Math.hypot(x, y, z) - .6) - .1, tree = GROWTH.branch({ ...habits(dice(7), { tender: .4, grit: .4, machine: .4 }), hollow: 'none' }, dice(4));
+  assert.ok(judge(ball) < .3); assert.ok(judge(shell) < .3, 'what is hidden inside does not count'); assert.ok(judge(tree) > .6);
 });
 test('the same recording always leads to the same world, and a new play only changes its light', () => {
   const m = S.rap, a = decide(m, { title: 'One' }), b = decide(m, { title: 'One' }), c = decide(m, { title: 'One', theme: 3, genes: a.g }); assert.deepEqual(a.g, b.g); for (const k of ['space', 'second', 'order', 'law', 'camera', 'matter', 'way', 'frame', 'thing']) assert.equal(a.g[k], c.g[k], k); assert.notDeepEqual(a.pal.zen.concat(a.pal.a), c.pal.zen.concat(c.pal.a)); assert.equal(a.seed, c.seed);
