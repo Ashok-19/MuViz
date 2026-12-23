@@ -2,7 +2,8 @@
 // beat falls, a tunnel is as long as the build-up, and the drop is the way out into the open.
 // Nothing cuts. The picture changes because you have travelled somewhere else.
 import { dice, clamp, mix, ss, lch } from './tools.js';
-import { SETTINGS, choose } from './settings.js';
+import { SETTINGS, choose, words, capital } from './settings.js';
+import { dotsOf } from './emblems.js';
 import { Land } from './land.js';
 
 const HZ = 30;
@@ -11,9 +12,16 @@ export class Film {
   /** map: the whole song, read by analyse.js. info: title, artist, words (all lyric text, only for its mood), hues from the cover. */
   constructor(map, info = {}) {
     this.map = map; this.info = info; this.seed = info.seed || 1; this.rnd = dice(this.seed); this.dur = map.duration;
-    const pick = choose(map, info, this.rnd); this.id = pick.id; this.set = SETTINGS[pick.id]; this.motifs = pick.motifs;
-    this.colours(pick); this.parts(); this.travel(); this.road(); this.camera(); this.land = new Land(this); this.set.build(this, this.land); this.land.done();
+    const pick = choose(map, info, this.rnd); this.id = pick.id; this.set = SETTINGS[pick.id]; this.colour = pick.colour; this.emblem = pick.emblem;
+    this.colours(pick); this.parts(); this.travel(); this.road(); this.camera(); this.land = new Land(this); this.letters(); this.set.build(this, this.land); this.sign(); this.land.done();
   }
+  /** The song's name, its words and its sign, drawn once for all the places they appear. */
+  letters() {
+    const i = this.info, T = this.set.type || {}, full = (i.title || '').replace(/\(.*?\)/g, '').trim(), W = words(i), up = T.caps ? capital : x => x, all = this.land.letters([{ t: up(full || 'MuViz') }, { pic: this.emblem }, ...W.map(w => ({ t: capital(w) })), ...W.filter(w => capital(w) === w.toUpperCase() && w.length < 12).map(w => ({ t: capital(w), stack: true }))], T.font);
+    this.titleRect = full ? all[0] : null; this.mark = all[1]; this.flat = all.length ? [all[0], ...all.slice(2, 2 + W.length)] : []; this.signs = all.length ? [all[0], ...all.slice(2 + W.length)] : []; if (this.signs.length < 2) this.signs = this.flat; this.dots = dotsOf(this.emblem, 230, dice(this.seed + 5));
+  }
+  /** The song's own sign stands where the big moments are, and you go through it. */
+  sign() { const L = this.land, m = this.mark; if (!m) return; const size = { palace: 7, velvet: 7, stage: 7.5, forest: 7, garden: 6.5 }[this.id] || 11, seen = []; for (const p of this.places) if (p.kind === 'peak' && (p.drop || p.jump > .12 || !seen.length)) { const s = this.at(p.a + 2.6) + 14; if (seen.some(q => Math.abs(q - s) < 160)) continue; seen.push(s); L.put('sheet', 19, 0, size * .42, s, [size, size, 1], 0, [m.u0, m.v0, m.u1, m.v1]); L.light(0, size * .8, s - 2.5, { hue: 1, power: 150, chan: 1, reach: 34, down: 0, size: .01, glow: 0 }); } this.stands = seen; }
   /** Three light sources and two darks. The shadows stay the same all night; the lamps and the accent carry the song. */
   colours({ scheme }) {
     const r = this.rnd, S = scheme; this.scheme = S; const c = ([L, C, h]) => lch(L, C, h);
@@ -60,9 +68,11 @@ export class Film {
     const turn = {}; const shot = p => { if (p.shot) return p.shot; const list = shots[p.kind] || shots.street, i = turn[p.kind] = (turn[p.kind] ?? Math.floor(this.rnd() * list.length)) + 1; return p.shot = list[i % list.length]; };
     // Long parts drift from one position to another halfway.
     const beats = []; for (const p of this.places) { const L = p.b - p.a, m = p.kind === 'inside' || p.kind === 'under' ? 1 : Math.max(1, Math.round(L / 13)); for (let k = 0; k < m; k++) { const a = p.a + L * k / m, s = k ? (() => { const q = { kind: p.kind }; return shot(q); })() : shot(p); beats.push({ a, s, drop: !k && p.drop, lead: k || p.drop || p.kind === 'inside' ? 0 : .8 }); } }
+    const closed = this.places.filter(p => p.kind === 'inside' || p.kind === 'under'); let roof = 0; // duck before you go in
     let j = -1, w = 1.4; for (let i = 0; i < n; i++) {
       const t = i / HZ; while (j + 1 < beats.length && beats[j + 1].a - beats[j + 1].lead <= t) { j++; w = beats[j].drop ? .45 : 1.7; } const goal = beats[Math.max(0, j)].s; w += ((beats[Math.max(0, j)].drop ? .8 : 1.7) - w) / HZ;
-      for (const k of keys) { if (i === 0) { now[k] = (shots.first || goal)[k]; vel[k] = 0; } const f = 2 / w, a = f * f * (goal[k] - now[k]) - 2 * f * vel[k]; vel[k] += a / HZ; now[k] += vel[k] / HZ; T[k][i] = now[k]; }
+      while (roof < closed.length && closed[roof].b < t) roof++; const R = closed[roof], cap = R ? 2.6 + Math.max(0, R.a - .3 - t) * 5 : 99;
+      for (const k of keys) { if (i === 0) { now[k] = (shots.first || goal)[k]; vel[k] = 0; } const f = 2 / w, a = f * f * (goal[k] - now[k]) - 2 * f * vel[k]; vel[k] += a / HZ; now[k] += vel[k] / HZ; if (k === 'h' && now.h > cap) { now.h = cap; vel.h = Math.min(vel.h, -5); if (R.a < t) vel.h = 0; } T[k][i] = now[k]; }
     }
   }
   /** A song that can't be read ahead has no fixed road: it is travelled as fast as it sounds. */

@@ -5,7 +5,7 @@ import { dice } from './tools.js';
 export const AHEAD = 5; // things leave the edge of your eye about this far in front of you, so that is where the beat is put
 export const HUE = { key: 0, accent: 1, second: 2, glow: 3, window: 4, haze: 5 };
 export const CHAN = { steady: 0, kick: 1, snare: 2, voice: 3, band: 4, level: 5 };
-export const KIND = { plain: 0, facade: 1, lamp: 2, car: 3, sign: 4, portal: 5, tunnel: 6, light: 7, rock: 8, lantern: 9, stone: 10, tree: 11, arch: 12, crowd: 13, cave: 14, cloth: 15, screen: 16, boat: 17, arcade: 18 };
+export const KIND = { plain: 0, facade: 1, lamp: 2, car: 3, sign: 4, portal: 5, tunnel: 6, light: 7, rock: 8, lantern: 9, stone: 10, tree: 11, arch: 12, crowd: 13, cave: 14, cloth: 15, screen: 16, boat: 17, arcade: 18, idol: 19, wing: 20, gold: 21, code: 22, blossom: 23, drape: 24, snowy: 25, wall: 26, coffer: 27, frond: 28 };
 
 export class Land {
   constructor(film) { this.film = film; this.rnd = dice(film.seed * 7 + 3); this.groups = {}; this.lights = []; this.beams = []; this.traffic = []; this.rockets = []; this.type = null; this.map = new Uint8Array(2048 * 4); this.length = film.length + 700; }
@@ -17,7 +17,7 @@ export class Land {
   /** Walk the beats, but never closer together than gap metres. */
   beats(a, b, gap, fn, list = this.film.map.beats) { let last = -1e9, n = 0; for (const t of list) { if (t < a || t >= b) continue; const s = this.film.at(t) + AHEAD; if (s - last >= gap) { fn(s, t, n++); last = s; } } }
   /** Words as signs. typeset draws them once into one picture of distances. */
-  letters(words) { const make = this.film.info.typeset; if (!make || !words.length) { this.type = null; return []; } this.type = make(words); return this.type.rects; }
+  letters(words, font) { const make = this.film.info.typeset; if (!make || !words.length) { this.type = null; return []; } this.type = make(words, { font }); return this.type.rects; }
   done() {
     const pack = a => { a.sort((p, q) => p[2] - q[2]); return { n: a.length, s: Float64Array.from(a, r => r[2]), d: Float32Array.from(a.flat()), long: a.reduce((m, r) => Math.max(m, Math.abs(r[6])), 0) }; }; for (const k in this.groups) this.groups[k] = pack(this.groups[k]); this.beams = pack(this.beams);
     this.lights.sort((a, b) => a.s - b.s); this.glows = { n: this.lights.length, s: Float64Array.from(this.lights, l => l.s), d: Float32Array.from(this.lights.flatMap(l => [l.x, l.y, l.s, l.size, l.hue, l.chan, l.seed, l.glow])) }; this.traffic.sort((a, b) => a.t - b.t); this.rockets.sort((a, b) => a.t - b.t);
