@@ -5,7 +5,7 @@ import { ROWS, CURVES } from './listen.js';
 import { WORLDS } from './worlds/index.js';
 
 const POST = `#version 300 es
-precision highp float;in vec2 uv;out vec4 o;uniform sampler2D uSrc,uB;uniform vec2 uPx,uRes;uniform float uT,uFirst,uAspect;uniform int uMode;uniform vec3 uTint;
+precision highp float;precision highp sampler2D;in vec2 uv;out vec4 o;uniform sampler2D uSrc,uB;uniform vec2 uPx,uRes;uniform float uT,uFirst,uAspect;uniform int uMode;uniform vec3 uTint;
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float n2(vec2 x){vec2 i=floor(x),f=x-i;f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 `;
