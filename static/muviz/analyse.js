@@ -155,7 +155,7 @@ export function analyse(left, right, sr, progress = () => {}) {
   for (let k = 0; k < half; k++) { const f = k * hz; if (f > 110 && f < 2000) pitchClass[k] = ((Math.round(12 * Math.log2(f / 440)) % 12) + 12 + 9) % 12; }
   // Melody candidates every half semitone, 165 Hz to 1050 Hz.
   const cand = []; for (let f = 165; f < 1050; f *= Math.pow(2, 1 / 24)) cand.push(f / hz);
-  let track = -1;
+  let track = -1, flatS = 0, flatN = 0, clearS = 0, crest = 0;
 
   for (let i = 0; i < n; i++) {
     const c = Math.round(i * hop) - half;
@@ -169,6 +169,8 @@ export function analyse(left, right, sr, progress = () => {}) {
       const e = mag[k] + side[k]; sum += e; cen += e * k;
     }
     bright[i] = sum > 1e-3 ? cen / sum / half : 0;
+    // How noisy the sound is: a pure tone has a few tall lines, distortion and cymbals fill everything in.
+    if (i % 4 === 0 && sum > half * .02) { let g = 0, a = 0; for (let k = 20; k < 560; k += 2) { const m = mag[k] + 1e-6; g += Math.log(m); a += m; } flatS += Math.exp(g / 270) / (a / 270); flatN++; }
     let fl = 0, loud = 0;
     for (let b = 0; b < BANDS; b++) {
       const a = edge[b], z = edge[b + 1]; let v = 0;
@@ -190,9 +192,11 @@ export function analyse(left, right, sr, progress = () => {}) {
       tot += s; if (s > bs) { bs = s; bj = j; }
     }
     const peaky = clamp(bs / (tot / cand.length) - 1.25, 0, 2);
-    track = track < 0 || peaky > 0.25 ? bj : track; pitch[i] = track / cand.length; clear[i] = peaky; voiceRaw[i] = peaky * bs;
+    track = track < 0 || peaky > 0.25 ? bj : track; pitch[i] = track / cand.length; clear[i] = peaky; clearS += peaky; voiceRaw[i] = peaky * bs;
     if (i % 600 === 0) progress(i / n * 0.8);
   }
+
+  let power = 0; for (let i = 0; i < left.length; i += 7) { const m = (left[i] + right[i]) * .5; power += m * m; crest = Math.max(crest, Math.abs(m)); } power = Math.sqrt(power / (left.length / 7));
 
   // Loudness in the ear's terms, keeping the song's own dynamics.
   const loud = normalise(level.slice(), 0.02, 0.97, 1.15);
@@ -321,9 +325,11 @@ export function analyse(left, right, sr, progress = () => {}) {
   progress(1);
   const mean = a => meanOver(a, 0, n), quietest = percentile(slow, 0.1), loudest = percentile(slow, 0.9);
   return {
-    v: 1, rate: RATE, frames: n, duration: left.length / sr, bpm, metre, steady, key: findKey(total),
+    v: 2, rate: RATE, frames: n, duration: left.length / sr, bpm, metre, steady, key: findKey(total),
     beats: Float32Array.from(beats, b => b / RATE), bars: Float32Array.from(bars, b => b / RATE), sections, drops,
     mood: { drums: clamp(kicks.length / (left.length / sr) / 2.4), low: mean(low), voice: mean(voice), air: percentile(bright, 0.5) * 4, swing: loudest - quietest },
+    // The sound itself, not measured against the song's own range: this is what tells a lullaby from a wall of guitars.
+    raw: { rms: 20 * Math.log10(power + 1e-6), crest: 20 * Math.log10((crest + 1e-6) / (power + 1e-6)), flat: flatS / Math.max(1, flatN), clear: clearS / n, hits: (kicks.length + snares.length) / (left.length / sr), hats: hats.length / (left.length / sr) },
     spec: Uint8Array.from(spec, x => clamp(x / 1.2) * 255), kickTimes: Float32Array.from(kicks, k => k.i / RATE), snareTimes: Float32Array.from(snares, k => k.i / RATE),
     curves: { level: loud, slow, low, kick, snare, hat, voice, melody, air, tension, flow }
   };

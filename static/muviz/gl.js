@@ -43,14 +43,15 @@ float line(int k,float s){float x=clamp(s,-3.9,8.6)*20.+80.+uFrac,i=floor(x);ret
 export function linear(hex) { const v = parseInt(hex.slice(1), 16); return [v >> 16 & 255, v >> 8 & 255, v & 255].map(c => { c /= 255; return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4); }); }
 
 export class GL {
-  constructor(gl) {
+  constructor(gl, full = FULL) {
+    this.full = full;
     this.gl = gl; this.float = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('OES_texture_float_linear');
     this.par = gl.getExtension('KHR_parallel_shader_compile'); this.vao = gl.createVertexArray(); this.vs = {}; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     this.noise = this.makeNoise(); this.errors = [];
   }
   shader(type, src) { const g = this.gl, s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); return s; }
   // Compiling starts now and finishes in the background; ready() says when it can be used.
-  program(frag, vert = FULL, feedback) {
+  program(frag, vert = this.full, feedback) {
     const g = this.gl, p = g.createProgram(), v = this.vs[vert] || (this.vs[vert] = this.shader(g.VERTEX_SHADER, vert)), f = this.shader(g.FRAGMENT_SHADER, frag);
     g.attachShader(p, v); g.attachShader(p, f); if (feedback) g.transformFeedbackVaryings(p, feedback, g.INTERLEAVED_ATTRIBS); g.linkProgram(p); return { p, v, f, u: {}, state: 0 };
   }
