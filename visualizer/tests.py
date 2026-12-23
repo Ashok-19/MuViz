@@ -110,14 +110,14 @@ class LyricsApiTests(TestCase):
                 self.assertEqual(response.content.decode(), '[00:01.00] hello')
         self.assertEqual(lrclib.call_count, 1)
 
-    def test_nothing_found_is_a_quiet_204(self):
+    def test_nothing_found_is_quietly_empty(self):
         with patch.object(LyricsService, 'fetch_from_lrclib', return_value=None) as lrclib, \
                 patch.object(LyricsService, 'fetch_from_syncedlyrics', return_value=None) as loose:
             for _ in range(2):
-                self.assertEqual(self.client.get('/api/lyrics/', {'title': 'AUD-0003', 'duration': 'abc'}).status_code, 204)
+                self.assertEqual(self.client.get('/api/lyrics/', {'title': 'AUD-0003', 'duration': 'abc'}).content, b'')
         self.assertEqual(lrclib.call_count, 1)
         loose.assert_not_called()  # without an artist a loose match would show the wrong song's words
-        self.assertEqual(self.client.get('/api/lyrics/').status_code, 204)
+        self.assertEqual(self.client.get('/api/lyrics/').content, b'')
 
 
 class RemoteAudioServiceTests(TestCase):
