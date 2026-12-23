@@ -114,7 +114,7 @@ async function hues(s) {
 // Other songs' places are passed along, so that two songs you play don't end up in the same place while there are free ones.
 let again = 0; const idSeed = id => [...id].reduce((a, c) => (a * 33 + c.charCodeAt(0)) >>> 0, 5) % 99991 + 1, spots = store.memo('muviz-places');
 function stageShow() {
-  const s = now, mine = again ? null : spots.get(s.id), taken = {}; for (const [id, v] of spots.all()) if (id !== s.id || again) taken[v.place] = (taken[v.place] || 0) + (id === s.id ? 2 : 1); ear = map ? null : new LiveEar(tap, ctx.sampleRate); if (!post) return Promise.resolve();
+  const s = now, mine = again ? null : spots.get(s.id), taken = {}; for (const [id, v] of spots.all()) if (id !== s.id || again) for (const k of [v.place, v.place + '/' + v.colour]) taken[k] = (taken[k] || 0) + (id === s.id ? 2 : 1); ear = map ? null : new LiveEar(tap, ctx.sampleRate); if (!post) return Promise.resolve();
   const done = new Promise(res => { made = v => { made = null; if (v && now === s) spots.set(s.id, v); res(); }; setTimeout(res, 4000); });
   post({ song: { map, info: { title: s.title, artist: s.artist, hues: s.hues, words: (s.lrc || []).map(l => l.w).join(' '), seed: idSeed(s.id) + again * 7919, taken, ...mine }, words: { lines: found, on: singing } } }); return done;
 }

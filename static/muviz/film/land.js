@@ -5,7 +5,7 @@ import { dice } from './tools.js';
 export const AHEAD = 5; // things leave the edge of your eye about this far in front of you, so that is where the beat is put
 export const HUE = { key: 0, accent: 1, second: 2, glow: 3, window: 4, haze: 5 };
 export const CHAN = { steady: 0, kick: 1, snare: 2, voice: 3, band: 4, level: 5 };
-export const KIND = { plain: 0, facade: 1, lamp: 2, car: 3, sign: 4, portal: 5, tunnel: 6, light: 7, rock: 8, lantern: 9, stone: 10, tree: 11, arch: 12, crowd: 13, cave: 14, cloth: 15, screen: 16, boat: 17, arcade: 18, idol: 19, wing: 20, gold: 21, code: 22, blossom: 23, drape: 24, snowy: 25, wall: 26, coffer: 27, frond: 28 };
+export const KIND = { plain: 0, facade: 1, lamp: 2, car: 3, sign: 4, portal: 5, tunnel: 6, light: 7, rock: 8, lantern: 9, stone: 10, tree: 11, arch: 12, crowd: 13, cave: 14, cloth: 15, screen: 16, boat: 17, arcade: 18, idol: 19, wing: 20, gold: 21, code: 22, blossom: 23, drape: 24, snowy: 25, wall: 26, coffer: 27, frond: 28, lacquer: 29 };
 
 export class Land {
   constructor(film) { this.film = film; this.rnd = dice(film.seed * 7 + 3); this.groups = {}; this.lights = []; this.beams = []; this.traffic = []; this.rockets = []; this.type = null; this.map = new Uint8Array(2048 * 4); this.length = film.length + 700; }

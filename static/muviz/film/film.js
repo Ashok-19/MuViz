@@ -2,18 +2,18 @@
 // beat falls, a tunnel is as long as the build-up, and the drop is the way out into the open.
 // Nothing cuts. The picture changes because you have travelled somewhere else.
 import { dice, clamp, mix, ss, lch } from './tools.js';
-import { SETTINGS, choose, words, capital } from './settings.js';
+import { SETTINGS, SCHEMES, choose, words, capital } from './settings.js';
 import { dotsOf } from './emblems.js';
 import { Land } from './land.js';
 
-const HZ = 30;
+const HZ = 30, palette = S => Object.fromEntries(['shadow', 'haze', 'key', 'accent', 'second', 'glow', 'window', 'dawn'].map(k => [k, lch(...S[k])])), tint = (a, b, k) => Object.fromEntries(Object.keys(a).map(n => [n, a[n].map((x, i) => mix(x, b[n][i], k))]));
 
 export class Film {
   /** map: the whole song, read by analyse.js. info: title, artist, words (all lyric text, only for its mood), hues from the cover. */
   constructor(map, info = {}) {
     this.map = map; this.info = info; this.seed = info.seed || 1; this.rnd = dice(this.seed); this.dur = map.duration;
-    const pick = choose(map, info, this.rnd); this.id = pick.id; this.set = SETTINGS[pick.id]; this.colour = pick.colour; this.emblem = pick.emblem;
-    this.colours(pick); this.parts(); this.travel(); this.road(); this.camera(); this.land = new Land(this); this.letters(); this.set.build(this, this.land); this.sign(); this.land.done();
+    const pick = choose(map, info, this.rnd); this.id = pick.id; this.set = { ...SETTINGS[pick.id], ...SETTINGS[pick.id].takes?.[pick.colour] }; this.colour = pick.colour; this.emblem = pick.emblem;
+    this.colours(pick); this.parts(); this.acts(); this.travel(); this.road(); this.camera(); this.land = new Land(this); this.letters(); this.set.build(this, this.land); this.sign(); this.land.done();
   }
   /** The song's name, its words and its sign, drawn once for all the places they appear. */
   letters() {
@@ -24,8 +24,7 @@ export class Film {
   sign() { const L = this.land, m = this.mark; if (!m) return; const size = { palace: 7, velvet: 7, stage: 7.5, forest: 7, garden: 6.5 }[this.id] || 11, seen = []; for (const p of this.places) if (p.kind === 'peak' && (p.drop || p.jump > .12 || !seen.length)) { const s = this.at(p.a + 2.6) + 14; if (seen.some(q => Math.abs(q - s) < 160)) continue; seen.push(s); L.put('sheet', 19, 0, size * .42, s, [size, size, 1], 0, [m.u0, m.v0, m.u1, m.v1]); L.light(0, size * .8, s - 2.5, { hue: 1, power: 150, chan: 1, reach: 34, down: 0, size: .01, glow: 0 }); } this.stands = seen; }
   /** Three light sources and two darks. The shadows stay the same all night; the lamps and the accent carry the song. */
   colours({ scheme }) {
-    const r = this.rnd, S = scheme; this.scheme = S; const c = ([L, C, h]) => lch(L, C, h);
-    this.pal = { shadow: c(S.shadow), haze: c(S.haze), key: c(S.key), accent: c(S.accent), second: c(S.second), glow: c(S.glow), window: c(S.window), dawn: c(S.dawn) }; this.turn = r();
+    const r = this.rnd, S = scheme; this.scheme = S;     this.pal = palette(S); this.turn = r();
   }
   /** Song parts become places. */
   parts() {
@@ -42,6 +41,19 @@ export class Film {
     // A part that comes back brings its own district back with it.
     const known = {}; let c = 0; for (const p of P) p.look = p.kind === 'peak' || p.kind === 'street' ? known[p.label] ??= c++ : 0;
     this.peakE = Math.max(...P.map(p => p.e));
+  }
+  /** A song is a journey in three acts: where you start, somewhere you didn't expect in the middle, and the way home, which is
+   *  never quite the same as before. The light changes while you are under a roof, or in a quiet moment, never on a beat. */
+  acts() {
+    const P = this.places, S = this.set, D = this.dur, cut = (u, from) => { let best = -1, at = .17; for (let i = from; i < P.length; i++) { const p = P[i], roof = p.kind === 'inside' || p.kind === 'under', d = Math.abs(p.a / D - u) * (roof ? .5 : p.kind === 'open' ? .7 : 1); if (d < at) { at = d; best = i; } } return best; }, one = D > 60 ? cut(.36, 1) : -1, two = one > 0 ? cut(.70, one + 1) : -1; P.forEach((p, i) => { p.act = two > 0 && i >= two ? 2 : one > 0 && i >= one ? 1 : 0; });
+    const base = { stars: S.sky === 3 ? .3 : S.sky > .5 ? 1 : 0, cloud: S.sky === 3 ? .85 : S.sky === 2 ? .35 : 1, aurora: S.sky === 2 ? 1 : 0, fog: S.fog, exposure: S.exposure || 1, rain: S.rain || 0, moon: { at: [-.35, .3, 1], c: [.75, .85, 1], r: .02, k: 0, ...S.moon }, dim: 1 };
+    this.airs = [0, 1, 2].map(i => { const a = (S.acts || [])[i] || {}, other = [].concat(a.scheme || []).find(k => k !== this.colour), pal = other ? tint(this.pal, palette(SCHEMES[other]), a.mix ?? 1) : this.pal; return { ...base, ...a, moon: { ...base.moon, ...a.moon }, pal }; });
+  }
+  /** Sky, colours and weather at this moment. */
+  air(t) {
+    const P = this.places; let i = 0; while (i + 1 < P.length && P[i + 1].a <= t + .4) i++; let j = i; while (j > 0 && P[j].act === P[j - 1].act) j--; const A = this.airs[P[i].act]; if (!j) return { ...A, bits: A.bits || this.set.bits, rise: 1 }; const u = t + .4 - P[j].a, k = ss(0, 3.4, u); if (k >= 1) return { ...A, bits: A.bits || this.set.bits, rise: 1 };
+    const B = this.airs[P[j - 1].act], m = (a, b) => typeof a === 'number' ? mix(a, b, k) : a.map((x, n) => mix(x, b[n], k)), o = {}; for (const n of ['stars', 'cloud', 'aurora', 'fog', 'exposure', 'rain']) o[n] = m(B[n], A[n]); o.moon = { at: m(B.moon.at, A.moon.at), c: m(B.moon.c, A.moon.c), r: m(B.moon.r, A.moon.r), k: B.moon.k * A.moon.k ? m(B.moon.k, A.moon.k) : k < .5 ? B.moon.k * (1 - 2 * k) : A.moon.k * (2 * k - 1) }; o.pal = tint(B.pal, A.pal, k);
+    return { ...A, ...o, bits: (k < .5 ? B : A).bits || this.set.bits, rise: Math.abs(2 * k - 1) };
   }
   placeAt(t) { const P = this.places; let i = 0; while (i + 1 < P.length && P[i + 1].a <= t) i++; return P[i]; }
   curve(name, t) { const a = this.map.curves[name], x = clamp(t * this.map.rate, 0, Math.max(0, a.length - 1.001)), i = x | 0; return a[i] * (1 - x + i) + (a[i + 1] ?? a[i]) * (x - i); }

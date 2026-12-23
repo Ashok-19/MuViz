@@ -96,6 +96,8 @@ else if(K==26){// a palace wall: marble, gold lines, and tall windows on the nig
 vec2 p=vec2((vU.y-.5)*vS.x,vU.z*vS.y);float H=vS.y,hw=vS.x*.27,top=H*.70;float d=p.y<top?abs(p.x)-hw:length(vec2(p.x,(p.y-top)*.9))-hw;d=max(d,1.-p.y);float frame=min(abs(d-.10),min(abs(d-.34)*1.6,min(abs(p.y-.55),abs(p.y-H*.93))));float gold=smoothstep(.09,.05,frame);vec2 b=abs(vec2(fract(p.x/hw*1.5+.5)-.5,fract(p.y*.45)-.5));float bar=smoothstep(.05,.03,min(b.x*hw/1.5,b.y/.45));vec3 al=vec3(.34,.28,.22)*(.8+.35*fbm(p*.5+vC.x*20.));vec3 Nn=normalize(N+.35*gold*vec3(sdF(N).x,.6,sdF(N).y)*sin(frame*60.));if(d<0.){vec3 sk=mix(uHaze,uShadow,sat(p.y/H))*3.4+uShadow*2.;sk+=uAccent*.10*smoothstep(H*.45,0.,p.y)*(.6+uVoice);c=sk*(1.-bar*.85)*(.8+.4*n2(p*.4));c+=lit(W,N,vec3(.01),.12,1.2);flag=.3;}else c=mix(lit(W,Nn,al,.45,.4)+al*uHaze*.8,lit(W,Nn,uKey*.35,.25,2.4)*mix(uKey,vec3(1.),.2)*1.7+uKey*uHaze*.8,gold)*1.9+al*uKey*(.3+.9*play(1.,0.,dz))*exp(-abs(p.y-2.6)*.5)*exp(-abs(abs(p.x)-vS.x*.5)*1.1)*1.6;}
 else if(K==27){// coffered ceiling
 vec2 g=abs(fract(vP.xz*.36)-.5);float r=max(g.x,g.y),rib=smoothstep(.36,.40,r);float ros=smoothstep(.12,.05,abs(length(fract(vP.xz*.36)-.5)-.16));c=lit(W,N,mix(uAccent*.05+vec3(.05,.04,.05),uKey*.34,max(rib,ros)),.4,.8)+mix(uShadow*.3,uKey*uHaze*.9,max(rib,ros));}
+else if(K==29){// red lacquer
+float b=n2(vec2(vP.x*3.+vP.z*3.,vP.y*.8));c=lit(W,N,vec3(.42,.035,.02)*(.7+.5*b),.3,.9)+vec3(.42,.035,.02)*(uShadow*1.2+uMoon(N)*3.);c*=mix(.25,1.,smoothstep(.0,.5,vP.y));}
 else if(K==28){// a palm leaf, split along its ribs
 float al28=1.,sp=fract(vU.x*24.),v1=vU.y;if(dist<34.&&v1>.18&&sp<.34*v1+.02)discard;if(abs(N.y)<.3)al28=.45;c=lit(W,N,al28*vec3(.030,.030,.018)*(.6+.8*(1.-v1)),.6,.25)+uShadow*.10+uHaze*(.03+.30*v1*step(.3,abs(N.y)))*sat(dot(normalize(W),uMoonD)*.5+.5)+uMoon(N)*.4;}
 else if(K==25){// pine or roof under snow
@@ -145,14 +147,14 @@ c=fogged(c,W);o=vec4(c,fl);}`;
 
 export const SKY_V = `#version 300 es
 out vec2 q;void main(){vec2 a=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));q=a*2.-1.;gl_Position=vec4(q,.99999,1.);}`;
-export const SKY = HEAD + `uniform vec3 uMoonC,uMoonD;uniform float uMoonR,uBurst;in vec2 q;out vec4 o;
+export const SKY = HEAD + `uniform vec3 uMoonC,uMoonD;uniform float uMoonR,uBurst,uStars,uCloud,uAurora;in vec2 q;out vec4 o;
 void main(){vec3 d=normalize(uR*q.x*uLens.x+uU*q.y*uLens.y+uF);if(uMirror>.5)d.y=-d.y;vec3 c=air(d);float up=max(d.y,.0);
-vec2 p=d.xz/(up+.16)*1.1+vec2(uT*.012,uCam.z*.0006);float n=fbm(p*1.3),m=fbm(p*2.6+n*1.4+9.);float cl=smoothstep(.36,.78,n*.55+m*.5)*smoothstep(.0,.10,d.y);if(uSky>2.5)cl*=.85;else if(uSky>1.5)cl*=.35;
+vec2 p=d.xz/(up+.16)*1.1+vec2(uT*.012,uCam.z*.0006);float n=fbm(p*1.3),m=fbm(p*2.6+n*1.4+9.);float cl=smoothstep(.36,.78,n*.55+m*.5)*smoothstep(.0,.10,d.y);cl*=uCloud;
 vec3 under=mix(uHaze*1.3,uKey*.05,.25)+uAccent*.05*uPeak*(1.+uKick)+uDawnC*uDawn*.5*exp(-up*2.);c=mix(c,under*(.45+.9*(1.-m))*exp(-up*1.5)+uShadow*.35,cl*.8);
 float mo=dot(d,uMoonD);float disc=smoothstep(cos(uMoonR),cos(uMoonR*.965),mo);float face=.45+1.1*smoothstep(.3,.62,fbm(d.xy*3.2/uMoonR+4.));c+=uMoonC*(disc*face*(1.-cl*.65)*4.6+exp(-acos(clamp(mo,-1.,1.))*5.)*.35+exp(-acos(clamp(mo,-1.,1.))*16.)*.7*(1.-cl*.3));
-vec3 g=floor(d*190.),f=h33(g);float st=smoothstep(.55,.0,length(fract(d*190.)-.3-f*.4))*step(.985,f.x)*step(.5,uSky);c+=vec3(.8,.9,1.)*st*(1.-cl)*smoothstep(.05,.35,d.y)*(1.-uDawn)*.5*(.6+.6*sin(uT*3.*f.y+f.z*40.))*(1.-disc);
-if(uSky>1.5&&uSky<2.5){// northern lights: curtains the voice pulls across the sky
-vec3 au=vec3(0);for(int i=0;i<3;i++){float fi=float(i);vec2 a=d.xz/(up+.22);float wv=a.y*.9+fi*1.7+.9*sin(a.x*.7+uT*.11+fi*2.)+.35*sin(a.x*2.3-uT*.17);float w=abs(fract(wv*.22)-.5);float ray=.55+.45*n2(vec2(a.x*9.+wv*2.,uT*.35+fi*9.));float cur=exp(-w*mix(16.,9.,uVoice))*ray*smoothstep(.03,.22,d.y)*exp(-up*1.1);au+=mix(uSecond,uAccent,smoothstep(.25,.75,up*1.3+.15*fi))*cur*(.55-.12*fi);}c+=au*(.22+.85*uVoice+.25*uLevel+.3*uPeak);}
+vec3 g=floor(d*190.),f=h33(g);float st=smoothstep(.55,.0,length(fract(d*190.)-.3-f*.4))*step(.985,f.x)*uStars;c+=vec3(.8,.9,1.)*st*(1.-cl)*smoothstep(.05,.35,d.y)*(1.-uDawn)*.5*(.6+.6*sin(uT*3.*f.y+f.z*40.))*(1.-disc);
+if(uAurora>.01){// northern lights: curtains the voice pulls across the sky
+vec3 au=vec3(0);for(int i=0;i<3;i++){float fi=float(i);vec2 a=d.xz/(up+.22);float wv=a.y*.9+fi*1.7+.9*sin(a.x*.7+uT*.11+fi*2.)+.35*sin(a.x*2.3-uT*.17);float w=abs(fract(wv*.22)-.5);float ray=.55+.45*n2(vec2(a.x*9.+wv*2.,uT*.35+fi*9.));float cur=exp(-w*mix(16.,9.,uVoice))*ray*smoothstep(.03,.22,d.y)*exp(-up*1.1);au+=mix(uSecond,uAccent,smoothstep(.25,.75,up*1.3+.15*fi))*cur*(.55-.12*fi);}c+=au*uAurora*(.22+.85*uVoice+.25*uLevel+.3*uPeak);}
 if(uSky>.9){float az=atan(d.x,d.z);float rg=.035+.075*fbm(vec2(az*3.1+uSeed,1.))+.03*n2(vec2(az*17.,3.));if(uSky>2.5)rg*=.25;if(uSky<1.5)rg*=.6;float mt=smoothstep(rg+.004,rg-.004,d.y);vec3 mc=mix(uHaze,uShadow,.45)*.55;if(uSky>1.5&&uSky<2.5)mc+=(uMoonC+uShadow)*.35*smoothstep(.4,.7,n2(vec2(az*40.,d.y*60.)))*smoothstep(rg*.35,rg,d.y);c=mix(c,mix(mc,uHaze,.35),mt*step(0.,d.y));}
 o=vec4(c,1.);}`;
 
