@@ -1,6 +1,6 @@
 // Grows solid forms for one song. A form is first a rule for "how far is this point from the surface" (so shapes can be folded,
 // twisted, hollowed and melted together), and is then turned once into a mesh that any graphics card draws with ease.
-import { clamp, mix, ss, TAU, noise, dice, unit, cross, sub, add, len, qrot, turn } from './tools.js';
+import { clamp, mix, TAU, noise, dice, unit, cross, sub, add, len, qrot, turn } from './tools.js';
 
 // ── Rules of form ──
 const hyp = Math.hypot, abs = Math.abs, max = Math.max, min = Math.min, pow = Math.pow;
@@ -73,7 +73,7 @@ function near(fs, k) {
 // ── Things a song can be about. The words name them; the song's habits decide how they are built. ──
 const sil = (depth, round, f2) => (x, y, z) => { const d = f2(x, y), w = abs(z) - depth; return min(max(d, w), 0) + hyp(max(d, 0), max(w, 0)) - round; };
 export const THINGS = {
-  heart(h, r) { const k = r.in(.95, 1.1), f = (x, y, z) => { x *= 1.22; y = y * 1.18 * k + .12; z *= 1.3; const a = x * x + 2.25 * z * z + y * y - 1, v = a * a * a - (x * x + .1125 * z * z) * y * y * y; return Math.cbrt(v) * .3; }; return dress(f, { ...h, twist: 0, bend: 0, steps: 0 }, r, h.rich > .5 ? .7 : .1); },
+  heart(h, r) { const k = r.in(.95, 1.1), f = (x, y, z) => { x *= 1.22; y = y * 1.18 * k + .12; z *= 1.3; const a = x * x + 2.25 * z * z + y * y - 1, v = a * a * a - (x * x + .1125 * z * z) * y * y * y; return Math.cbrt(v) * .3; }; return dress(f, { ...h, twist: 0, bend: 0, steps: 0, hollow: h.hollow === 'gyroid' ? 'none' : h.hollow, wall: h.wall * .6 }, r, h.rich > .4 ? .7 : .1); },
   moon(h, r) { const o = r.in(.24, .42); return rough(.015, 5, (x, y, z) => smax(hyp(x, y, z) - .9, .74 - hyp(x - o, y - .16, z), .03)); },
   sun(h, r) { const n = r.int(10, 20), l = r.in(.8, .97), core = r.in(.36, .52), wavy = r.yes(.4) ? .09 : 0; return all([h.hollow === 'none' ? quad(0, 0, 0, core, core, core, 2) : dress(quad(0, 0, 0, core, core, core, 2), { ...h, twist: 0, bend: 0 }, r, .5), (x, y, z) => { const q = hyp(x, y), a = Math.atan2(y, x) + wavy * Math.sin(q * 16), s = TAU / n, i = Math.floor(a / s + .5), u = (a - i * s) * q, L = i % 2 ? l : l * .78, w = .085 * (1 - (q - core) / (L - core + .02)) + .012; return max(hyp(u, z) - w, q - L, core * .9 - q); }], .04); },
   star(h, r) { const n = r.pick({ 4: 1, 5: 1.4, 6: 1, 8: 1 }) * 1, f = quad(0, 0, 0, .34, .34, .34, h.e); return all([f, tip(turn([1, 0, 0], Math.PI / 2), fold(n, (x, y, z) => { const w = .26 * (1 - x / .97); return (max(abs(y), abs(z)) * .8 + .2 * hyp(y, z) - w) * .6; }))], .04 + h.melt * .2); },
@@ -144,12 +144,34 @@ export function pack(m) {
   for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { i16[i * 8 + k] = clamp(m.pos[i * 3 + k] / 1.2, -1, 1) * 32767; i8[i * 16 + 8 + k] = clamp(m.nor[i * 3 + k], -1, 1) * 127; } R = max(R, hyp(m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2])); for (let k = 0; k < 4; k++) u8[i * 16 + 12 + k] = m.ex[i * 4 + k] * 255; }
   return { v: new Uint8Array(b), i: n < 65536 ? Uint16Array.from(m.idx) : m.idx, n, R, sheet: !!m.sheet };
 }
+/** Is a form worth looking at? It is felt out on a coarse grid: how much surface can be seen for its bulk, how broken its outline is
+ *  from three sides, and how deep its relief goes. A lump scores near 0, something with limbs, hollows and edges around 1. */
+export function judge(f, N = 20) {
+  const M = N + 2, w = 2.12 / N, at = i => -1.06 + (i - .5) * w, g = new Uint8Array(M ** 3), side = [new Uint8Array(M * M), new Uint8Array(M * M), new Uint8Array(M * M)], D = [1, -1, M, -M, M * M, -M * M]; let V = 0, A = 0, open = 0, deep = 0;
+  for (let k = 1; k <= N; k++) for (let j = 1; j <= N; j++) for (let i = 1; i <= N; i++) if (f(at(i), at(j), at(k)) < 0) { g[(k * M + j) * M + i] = 1; V++; side[0][j * M + i] = side[1][j * M + k] = side[2][k * M + i] = 1; }
+  if (V < 30) return .3;
+  // Only what can be seen from outside counts: pour air around it and see where it stops.
+  const pour = [0]; g[0] = 2; while (pour.length) { const o = pour.pop(); for (const d of D) { const q = o + d; if (q < 0 || q >= g.length) continue; if (g[q] === 1) A++; else if (!g[q]) { g[q] = 2; pour.push(q); } } }
+  let body = V; for (const x of g) if (!x) body++;
+  for (const s of side) { let fill = 0, span = 0; for (let q = 0; q < 2; q++) for (let j = 0; j < M; j++) { let a = -1, b = -2; for (let i = 0; i < M; i++) if (s[q ? i * M + j : j * M + i]) { if (a < 0) a = i; b = i; fill += .5; } span += (b - a + 1) * .5; } open += (1 - fill / max(1, span)) / 3; }
+  // Relief: how much the front jumps from one place to the next, seen from two sides.
+  for (const [u, v, d] of [[1, M, M * M], [M * M, M, 1]]) { let n = 0, jump = 0; for (let j = 1; j <= N; j++) { let last = -1; for (let i = 1; i <= N; i++) { let k = 1; while (k <= N && g[i * u + j * v + k * d] !== 1) k++; if (k > N) { last = -1; continue; } if (last > 0) { n++; if (abs(k - last) > 1) jump++; } last = k; } } deep += .5 * jump / max(1, n); }
+  return clamp((A * .667 / body ** .667 - 5.6) / 12) * .7 + clamp(open * 3) * .5 + clamp(deep * 2.5) * .5;
+}
+/** Grow several, keep the first one that is worth looking at. Dull ones are opened up, stepped or turned before the next try. */
+function best(kind, h, seed) {
+  const make = GROWTH[kind]; if (!make || kind === 'pebble' || kind === 'post') return (THINGS[kind] || make)(h, dice(seed)); let top = -1, keep = null;
+  for (let q = 0; q < 7; q++) {
+    const r = dice(seed + q * 409), b = dice(seed + q * 31 + 7), H = q < 2 ? h : { ...h, hollow: h.hollow === 'none' && b.yes(.6) ? b.pick({ gyroid: 1, cells: 1, slots: .7, bands: .5 }) : h.hollow, wall: h.wall * b.in(.6, 1), melt: h.melt * .5, rich: max(h.rich, b.in(.5, 1)), steps: h.steps || (b.yes(.25) ? b.int(5, 12) : 0), twist: abs(h.twist) > .3 ? h.twist : b.yes(.4) ? b.side() * b.in(.6, 2.4) : h.twist };
+    const f = make(H, r), s = judge(f); if (s > top) { top = s; keep = f; } if (s > .66) break;
+  }
+  return keep;
+}
 /** Grow one form in up to four sizes, each with half the detail of the one before: near, middle, far, and hardly there. */
 export function grow(kind, h, seed, size = 64, levels = 4) {
-  const r = dice(seed); if (kind === 'thread') return [[1, 7], [3, 5], [7, 3], [14, 3]].slice(size > 60 ? 0 : 1).map(([k, m]) => pack(thread(h, dice(seed), k, m))); if (kind === 'veil') return [[90, 60], [44, 28], [22, 14], [11, 7]].slice(size > 60 ? 0 : 1).map(([a, b]) => pack(veil(h, dice(seed), a, b)));
-  const f = (THINGS[kind] || GROWTH[kind])(h, r), out = []; for (let l = 0; l < levels; l++) { let m = skin(f, Math.max(9, Math.round(size / (1 << l)))); if (!l && m.pos.length > 9e4) { size *= Math.sqrt(9e4 / m.pos.length) * .97; m = skin(f, Math.round(size)); } // thirty thousand points are enough for anything
+  if (kind === 'thread') return [[1, 7], [3, 5], [7, 3], [14, 3]].slice(size > 60 ? 0 : 1).map(([k, m]) => pack(thread(h, dice(seed), k, m))); if (kind === 'veil') return [[90, 60], [44, 28], [22, 14], [11, 7]].slice(size > 60 ? 0 : 1).map(([a, b]) => pack(veil(h, dice(seed), a, b)));
+  const f = best(kind, h, seed), out = []; for (let l = 0; l < levels; l++) { let m = skin(f, Math.max(9, Math.round(size / (1 << l)))); if (!l && m.pos.length > 9e4) { size *= Math.sqrt(9e4 / m.pos.length) * .97; m = skin(f, Math.round(size)); } // thirty thousand points are enough for anything
     if (m.idx.length < 90) break; out.push(pack(m)); if (size / (1 << l) <= 9) break; } if (!out.length) return grow('pebble', h, seed + 1, size, levels); return out;
 }
-void ss;
 /** A plainer version of the same habits, for things that appear by the hundred: detail nobody can see only turns into noise. */
 export const plain = (h, r) => r.yes(.7) ? { ...h, hollow: 'none', rough: 0, steps: h.steps ? Math.min(6, h.steps) : 0, rich: h.rich * .6 } : { ...h, rough: 0, hole: h.hole * .6 };

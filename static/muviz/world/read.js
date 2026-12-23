@@ -1,6 +1,6 @@
 // What kind of song is this? Its temper is read from the sound, and then from its words when there are any.
 // Everything that is built later (space, light, colour, pace, cuts) follows from the few numbers worked out here.
-import { clamp, mix } from './tools.js';
+import { clamp } from './tools.js';
 
 // What words do to a world. `does` moves it, `is` puts a thing in it, `feel` makes it lighter or darker in heart, `heat` calmer or wilder.
 const W = (re, does, is, feel = 0, heat = 0) => ({ re, does, is, feel, heat }), b = s => new RegExp(`(?<![\\p{L}\\p{M}])(?:${s})(?![\\p{L}\\p{M}])`, 'giu');
@@ -56,4 +56,3 @@ export function read(map, info = {}) {
   return { power, joy, grit, machine, air, low, pace, swing, pure, loud, bpm, voice: map.mood?.voice ?? .4, does, is, sad: clamp((.46 - joy) * 2.6) * clamp(1.25 - power * .75), tender: clamp((1 - power) * 1.5 - .25) * (1 - grit), wild: clamp(power * 1.6 - .75) * (.5 + .5 * grit) };
 }
 export const strongest = (o, n = 2) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
-void mix;

@@ -28,7 +28,7 @@ First the song is read as a temper: how powerful, light-hearted, rough, mechanic
 | What light, what colours? | one strong colour at most. A sad song is nearly grey, a rough one black with one hot colour, a cheerful one bright |
 | How is it cut? | on the bar, sooner in loud parts. A part that comes back brings its scene back, further along |
 
-Dozens of sets of answers are tried. The ones that don't suit the mood go, and of the rest the one **least like your other songs** is kept. The choice is remembered: the same song gives the same world every time, and each play brings another light, other weather, other colours and other lettering.
+Dozens of sets of answers are tried. The ones that don't suit the mood go, and of the rest the one **least like your other songs** is kept. Its forms are judged too: a plain lump is thrown away and grown again until it has an outline worth looking at. The choice is remembered: the same song gives the same world every time, and each play brings another light, other weather, other colours and other lettering.
 
 The words are part of it (`world/words.js`). Letters are solid things in the scene, in its light. Each line is weighed (is it the chorus, is it shouted, is it held?), and that decides how large it gets and whether it leads or stays aside; every word lights up when it is sung. The layout, slant, weight, wear and the way a line comes and goes are numbers, not presets. A line never takes more than about a third of the picture.
 

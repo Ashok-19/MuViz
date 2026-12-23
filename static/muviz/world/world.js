@@ -5,6 +5,7 @@ import { decide } from './genes.js';
 import { grow, plain } from './grow.js';
 import { strongest } from './read.js';
 
+const FACES = ['heart', 'moon', 'sun', 'star', 'eye', 'figure', 'pair', 'head', 'door', 'bolt', 'bird'];
 const STRIDE = 12, LAND = 128; // numbers per thing: place, size, turn, luck, order, tint, distance from the middle
 
 // ── Order: how many things share one place. All of these answer with points on a disc of radius 1. ──
@@ -64,7 +65,7 @@ export class World {
   }
   grow() {
     const { g, h, seed, t } = this.genome, L = this.forms = [], calm = plain(h, dice(seed + 5)), make = (kind, size, k) => { const m = grow(kind, k === 1 ? h : calm, seed + k * 37, size); m.kind = kind; m.id = L.length; m.R = m[0].R; m.fine = size > 60 ? 1 : size > 30 ? .55 : .3; L.push(m); return m; }, only = [g.space, g.second].every(s => s === 'ridge'); if (only) { this.kit = {}; return; }
-    const crowd = [g.space, g.second].some(s => COUNT[s]); this.kit = { hero: make(g.thing || g.way, 78, 1) }; if (crowd) { this.kit.main = make(g.thing2 && t.tender > .3 && h.rich > .75 ? g.thing2 : g.thing ? g.way : g.way2, 44, 2); this.kit.small = make(h.rich > .55 ? 'pebble' : 'post', 24, 3); }
+    const crowd = [g.space, g.second].some(s => COUNT[s]); this.kit = { hero: make(g.thing || g.way, 78, 1) }; this.faces = FACES.includes(this.kit.hero.kind); if (crowd) { this.kit.main = make(g.thing2 && t.tender > .3 && h.rich > .75 ? g.thing2 : g.thing ? g.way : g.way2, 44, 2); this.kit.small = make(h.rich > .55 ? 'pebble' : 'post', 24, 3); }
   }
   /** Sections of the song become scenes. */
   write() {
@@ -103,11 +104,11 @@ export class World {
       if (last && last.scene === shot.scene) { const o = last.cam, k = Math.abs(Math.log(c.d / o.d * Math.tan(c.fov / 115) / Math.tan(o.fov / 115))); s += Math.min(1, k) * 1.2 + Math.min(1, Math.abs(Math.sin((c.az - o.az) / 2)) + Math.abs(c.el - o.el)) * .8; }
       if (s > top) { top = s; best = c; }
     }
-    void g; return best;
+    return best;
   }
-  /** Light is set for each shot, as on a film set: from the side to carve a form, or from behind to edge it. Never flat from the front. */
+  /** Light is set for each shot, as on a film set: from the side to carve a form, with a coloured lamp behind it; or the other way round. Never flat from the front. */
   lightFor(c, r, S) {
-    const p = this.pal, L = this.look, back = r.yes(p.light ? .3 : .55), w = r.side(), low = L.sun[1], off = back ? r.in(125, 170) : r.in(52, 100), a = c.az + w * off * Math.PI / 180, up = S.space === 'plan' || c.ortho ? r.in(.35, .7) : clamp(low * r.in(.7, 1.4) + (back ? .12 : 0), .08, 1.3), b = c.az - w * r.in(80, 140) * Math.PI / 180; c.sun = unit([Math.cos(a), up, Math.sin(a)]); c.kick = unit([Math.cos(b), r.in(-.4, .5), Math.sin(b)]);
+    const p = this.pal, L = this.look, back = r.yes(p.light ? .2 : .35), w = r.side(), low = L.sun[1], off = back ? r.in(125, 165) : r.in(48, 82), a = c.az + w * off * Math.PI / 180, up = S.space === 'plan' || c.ortho ? r.in(.35, .7) : clamp(low * r.in(.7, 1.4) + (back ? .12 : 0), .08, 1.3), b = c.az - w * (back ? r.in(48, 72) : r.in(95, 145)) * Math.PI / 180; c.sun = unit([Math.cos(a), up, Math.sin(a)]); c.kick = unit([Math.cos(b), r.in(-.4, .5), Math.sin(b)]);
   }
   /** What the camera does between the first and the last moment of a shot. */
   moves(c, r, S) {
@@ -151,10 +152,12 @@ export class World {
       else if (law === 'orbit') { if (!hero) { const a = T * .30 / (.4 + dist / R) * (S.space === 'shaft' ? .5 : 1), c = Math.cos(a), w = Math.sin(a), X = x * c - z * w; z = x * w + z * c; x = X; spin(0, 1, 0, -a); } }
       else if (!hero) s *= 1 + .05 * line(1, near);
       if (S.space === 'plan' && law !== 'wave') y += .9 * band * E * (hero ? .3 : 1); if (S.space === 'wall') z += 1.1 * band * E * (hero ? 0 : 1); if (spread !== 1 && !hero) { x *= spread; z *= spread; if (S.space !== 'land' && S.space !== 'plan') y *= spread; }
+      // Some things have a face: a heart, a moon, a person. Each shot finds them turned towards it, a little off, and gently swaying.
+      if (hero && this.faces) { if (v.shot.turned === undefined) { const e = this.eye(v.shot.cam, .5, 0, S); v.shot.turned = Math.atan2(e.p[0] - x, e.p[2] - z) + (((v.i * .618) % 1) - .5) * .9; } const w = v.shot.turned + .16 * Math.sin(T * .5) + (law === 'spin' ? .5 * Math.sin(T * .8) : 0); qx = 0; qy = Math.sin(w / 2); qz = 0; qw = Math.cos(w / 2); if (law === 'swing') spin(Math.sin(w), 0, Math.cos(w), Math.sin(beat * .5 * Math.PI) * .22 * E); }
       if (glow) lit += glow * (hero ? .25 + .6 * f.voice : (.12 + 2.2 * band * band + 1.2 * line(2, near)) * (luck > .35 ? 1 : .15)); else if (W.machine > .5 && luck > .9) lit += 1.6 * line(3, near);
       o[q] = x; o[q + 1] = y; o[q + 2] = z; o[q + 3] = Math.max(0, s); o[q + 4] = qx; o[q + 5] = qy; o[q + 6] = qz; o[q + 7] = qw; o[q + 8] = lit; o[q + 9] = I[k + 10]; o[q + 10] = luck; o[q + 11] = ord;
     }
-    void g; return o;
+    return o;
   }
 }
 export { STRIDE, LAND };

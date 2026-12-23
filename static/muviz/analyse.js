@@ -311,7 +311,6 @@ export function analyse(left, right, sr, progress = () => {}) {
       while (b > lim && barForce[b - 1] < goal - 0.08) b--;
       s.build = bars[b] / RATE; if (next.start - s.build < 1.5) s.build = Math.max(s.start, next.start - barSec * 2);
     }
-    void prevS;
   });
   const drops = sections.filter(s => s.drop).map(s => ({ t: s.start, s: clamp(s.jump * 1.3, 0.5, 1) }));
 
