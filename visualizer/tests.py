@@ -1,3 +1,4 @@
+import re
 import io
 import shutil
 import tempfile
@@ -118,6 +119,84 @@ class LyricsApiTests(TestCase):
         self.assertEqual(lrclib.call_count, 1)
         loose.assert_not_called()  # without an artist a loose match would show the wrong song's words
         self.assertEqual(self.client.get('/api/lyrics/').content, b'')
+
+
+class MessyNameTests(TestCase):
+    """What files are really called, and the song whose words belong to them. None: no words are better than the wrong ones."""
+    SONGS = [
+        ('Rap God', 'Eminem', 363),
+        ('Rap God (Remix)', 'Eminem', 300),
+        ('Blinding Lights', 'The Weeknd', 200),
+        ('Monica', 'Anirudh Ravichander, Sublahshini', 219),
+        ('Monica', 'Kero Kero', 180),
+        ('Unforgettable', 'French Montana feat. Swae Lee', 234),
+        ('Unforgettable', 'Imagine Dragons', 190),
+        ("We Don't Talk Anymore", 'Charlie Puth', 217),
+        ("We Don't Talk Anymore", 'Cliff Richard', 255),
+        ('São Paulo', 'The Weeknd & Anitta', 301),
+        ('Hello', 'Adele', 295),
+        ('Hello', 'Lionel Richie', 251),
+        ('நிலவே', 'ஹரிஹரன்', 250),
+        ('Baby Doll', 'Meet Bros Anjjan', 240),
+        ('I WANNA BE YOUR SLAVE', 'Måneskin', 173),
+    ]
+    NAMES = [  # file or title, artist label, length in seconds (0: not known yet), which song
+        ('Eminem Rap God Explicit', '', 0, 0),
+        ('Eminem - Rap God (Explicit)', '', 363, 0),
+        ('rap god (explicit)', 'Eminem', 0, 0),
+        ('Eminem_-_Rap_God_(Official_Video)', '', 369, 0),
+        ('01. Rap God [320kbps]', 'Eminem', 0, 0),
+        ('y2mate.com - Eminem  Rap God Explicit_320kbps.mp3', '', 0, 0),
+        ('Rap God - Eminem', '', 0, 0),
+        ('God', 'Rap', 0, None),
+        ('Eminem', 'Rap God', 0, 0),
+        ('Eminem - Rap God (Explicit) [XbGs_qK2PQA]', '', 0, 0),
+        ('Eminem - Rap God (Explicit)-XbGs_qK2PQA.mp3', '', 0, 0),
+        ('Rap God slowed + reverb', 'Eminem', 420, None),
+        ('The Weeknd Blinding Lights Official Audio', '', 200, 2),
+        ('Blinding Lights', '', 200, 2),
+        ('Blinding Lights', '', 0, 2),
+        ('Hello', '', 0, None),
+        ('Hello', '', 295, 10),
+        ('Hello', '', 270, None),
+        ('Adele Hello lyrics', '', 0, 10),
+        ('Monica - Coolie | Rajinikanth | Anirudh | Sun Pictures', '', 219, 3),
+        ('Coolie | Rajinikanth | Anirudh | Sun Pictures', 'Monica', 219, 3),
+        ('Monica (From "Coolie")', 'Anirudh Ravichander', 0, 3),
+        ('French Montana - Unforgettable ft. Swae Lee', '', 239, 5),
+        ("We Don't Talk Anymore (feat. Selena Gomez) [Official Video]", 'Charlie Puth', 231, 7),
+        ('Charlie Puth We Dont Talk Anymore', '', 0, 7),
+        ('Sao Paulo', 'The Weeknd feat. Anitta', 301, 9),
+        ('நிலவே', 'ஹரிஹரன்', 250, 12),
+        ('Maneskin I wanna be your slave 4k', '', 0, 14),
+        ('Meet Bros Baby Doll Kanika Kapoor Full Video Song', '', 240, 13),
+        ('Voice memo 12', '', 60, None),
+        ('Rap God', 'Snoop Dogg', 363, None),
+        ('Track 05', '', 200, None),
+        ('my song', '', 0, None),
+        ('Eminem Lose Yourself', '', 0, None),
+        ('Rap God (Live)', 'Eminem', 363, None),
+        ('Hello', 'Someone Else', 295, None),
+        ('Beyonce Hello', '', 0, None),
+        ('Interstellar Main Theme', 'Hans Zimmer', 250, None),
+    ]
+
+    def test_the_right_words_or_none(self):
+        songs = [{'trackName': t, 'artistName': a, 'duration': d, 'syncedLyrics': f'[00:01.00] song {i}.'} for i, (t, a, d) in enumerate(self.SONGS)]
+        with patch('visualizer.services.lyrics.requests.get') as get:
+            get.return_value.json.return_value = songs
+            for name, label, length, which in self.NAMES:
+                with self.subTest(name=name, artist=label, length=length):
+                    title, artist = LyricsService.infer_title_artist(name, label)
+                    found = LyricsService.fetch_from_lrclib(title, artist, length or None)
+                    self.assertEqual(found and int(re.search(r'song (\d+)\.', found.lrc)[1]), which)
+                    if found:
+                        self.assertRegex(found.lrc, r'^\[length:\d\d:\d\d\.\d\d\]\n')
+
+    def test_a_loose_source_must_not_name_another_song(self):
+        self.assertTrue(LyricsService.labels_agree('[ti:Rap God]\n[ar:Eminem]\n[00:01.00] a', 'Rap God', 'Eminem'))
+        self.assertFalse(LyricsService.labels_agree('[ti:Lose Yourself]\n[ar:Eminem]\n[00:01.00] a', 'Rap God', 'Eminem'))
+        self.assertFalse(LyricsService.labels_agree('[ti:Hello]\n[ar:Adele]\n[00:01.00] a', 'Hello', 'Lionel Richie'))
 
 
 class RemoteAudioServiceTests(TestCase):
