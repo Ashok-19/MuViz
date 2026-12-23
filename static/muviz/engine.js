@@ -27,7 +27,7 @@ else{b=zoom(uB,1.+.25*(1.-t)*(1.-t),.35*(1.-t)*(1.-t));a=texture(uSrc,uv).rgb;o=
 // Kept per part: last turning point and direction, slow brightness, recent flashes, gain.
 const GUARD = POST + FILM + `uniform float uExpose,uDt,uLimit;void main(){vec4 e=texture(uB,uv);float L=dot(film(texture(uSrc,uv).rgb*uExpose),vec3(.2126,.7152,.0722));
 if(e.x==0.){o=vec4(1.+L,L,0.,1.);return;}
-float d=sign(e.x),x=abs(e.x)-1.,n=e.z*exp(-uDt*1.43);bool up=L-x>=.08,dn=x-L>=.08;if((up&&d<0.)||(dn&&d>0.))n+=1.;
+float d=sign(e.x),x=abs(e.x)-1.,n=0.;for(int i=0;i<9;i++)n+=textureLod(uB,uv+vec2(i%3-1,i/3-1)*uPx*1.5,0.).z/9.;n*=exp(-uDt*1.43);bool up=L-x>=.08,dn=x-L>=.08;if((up&&d<0.)||(dn&&d>0.))n+=1.;
 if(up){d=1.;x=L;}else if(dn){d=-1.;x=L;}else x=d>0.?max(x,L):min(x,L);
 float s=mix(e.y,L,1.-exp(-uDt*2.5)),g=1./(1.+max(0.,n-uLimit)*2.5);o=vec4(d*(1.+x),s,n,clamp((s+(L-s)*g)/max(L,.002),.25,1.8));}`;
 const LENS = POST + FILM + `uniform float uKick,uFlash,uExpose,uFringe,uGrain,uVig,uBloom,uSat,uZoom,uFade;uniform sampler2D uC;uniform vec3 uGlow;
@@ -35,7 +35,7 @@ void main(){vec2 c=uv-.5;float z=1.-uZoom;vec2 q=c*z+.5;float r2=dot(c*vec2(uAsp
 vec3 s=vec3(texture(uSrc,q+d).r,texture(uSrc,q).g,texture(uSrc,q-d).b);vec3 b=texture(uB,q).rgb;
 b*=.24;float bl=max(b.r,max(b.g,b.b));b*=smoothstep(.02,.55,bl);s=s+b*uBloom*6.5;s*=uExpose*(1.+uFlash*2.2);s+=uGlow*uFlash*.25*exp(-r2*5.);
 float v=length(c*vec2(mix(1.,uAspect,.45),1.))*1.28;s*=mix(1.,smoothstep(1.25,.32,v),uVig);
-s=film(s)*texture(uC,uv).w;float l=dot(s,vec3(.2126,.7152,.0722));s=max(vec3(0.),mix(vec3(l),s,uSat));s+=uTint*.012*(1.-smoothstep(0.,.3,l));
+float keep=0.;for(int i=0;i<9;i++)keep+=textureLod(uC,uv+vec2(i%3-1,i/3-1)*uPx*1.3,0.).w/9.;s=film(s)*keep;float l=dot(s,vec3(.2126,.7152,.0722));s=max(vec3(0.),mix(vec3(l),s,uSat));s+=uTint*.012*(1.-smoothstep(0.,.3,l));
 s=pow(s,vec3(1./2.2));float g=h21(gl_FragCoord.xy+fract(uT*7.13)*311.)-.5;s+=g*uGrain*(1.-.6*l);s+=(h21(gl_FragCoord.xy*1.31+fract(uT*3.7)*97.)-.5)/255.;o=vec4(s*uFade,1.);}`;
 
 export class Engine {
@@ -92,9 +92,9 @@ export class Engine {
     let src = out; g.use(P.down); this.bloom.forEach((t, i) => { g.to(t); g.set({ uPx: [1 / src.w, 1 / src.h], uFirst: i ? 0 : 1 }); g.tex(0, 'uSrc', src); g.fill(); src = t; });
     // The breath before a drop: light drains away just ahead of it, so the drop has somewhere to come from.
     const hold = f.toDrop < .32 && !this.calm ? 1 - .8 * Math.pow(1 - f.toDrop / .32, .6) : 1, calm = this.calm ? .3 : 1, look = wa.look || {}, expose = (look.expose || 1) * (.72 + .3 * f.slow + .12 * f.kick * calm) * hold, flash = Math.exp(-f.sinceDrop * 5) * .8 * calm;
-    g.use(P.guard, { uExpose: expose * (1 + flash * 2.2), uDt: dt, uLimit: look.flashes || 3.4 }); g.tex(0, 'uSrc', this.bloom[4]); g.tex(1, 'uB', this.eye[0]); g.to(this.eye[1]); g.fill(); this.eye.reverse();
+    g.use(P.guard, { uPx: [1 / 32, 1 / 18], uExpose: expose * (1 + flash * 2.2), uDt: dt, uLimit: look.flashes || 3.1 }); g.tex(0, 'uSrc', this.bloom[4]); g.tex(1, 'uB', this.eye[0]); g.to(this.eye[1]); g.fill(); this.eye.reverse();
     g.use(P.up); g.add(true); for (let i = this.bloom.length - 1; i > 0; i--) { const a = this.bloom[i], b = this.bloom[i - 1]; g.to(b); g.set({ uPx: [1 / a.w, 1 / a.h], uT: .85 }); g.tex(0, 'uSrc', a); g.fill(); } g.add(false);
-    g.use(P.lens, { uT: f.t % 97, uAspect: this.w / this.h, uZoom: (f.kick * .012 + Math.exp(-f.sinceDrop * 3) * .06 + f.tension * .07) * calm, uFringe: (.0016 + f.kick * .003 + Math.exp(-f.sinceDrop * 2.2) * .02 + f.tension * .006) * calm, uFlash: flash, uExpose: expose, uGrain: .035, uVig: .55 + f.tension * .3, uBloom: (look.bloom ?? .09) * (1 + f.drop * .5), uSat: 1.2 - f.tension * .4, uFade: fade, uGlow: Array.from(this.pal.slice(9, 12)), uTint: Array.from(this.pal.slice(3, 6)) });
+    g.use(P.lens, { uPx: [1 / 32, 1 / 18], uT: f.t % 97, uAspect: this.w / this.h, uZoom: (f.kick * .012 + Math.exp(-f.sinceDrop * 3) * .06 + f.tension * .07) * calm, uFringe: (.0016 + f.kick * .003 + Math.exp(-f.sinceDrop * 2.2) * .02 + f.tension * .006) * calm, uFlash: flash, uExpose: expose, uGrain: .035, uVig: .55 + f.tension * .3, uBloom: (look.bloom ?? .09) * (1 + f.drop * .5), uSat: 1.2 - f.tension * .4, uFade: fade, uGlow: Array.from(this.pal.slice(9, 12)), uTint: Array.from(this.pal.slice(3, 6)) });
     g.tex(0, 'uSrc', out); g.tex(1, 'uB', this.bloom[0]); g.tex(2, 'uC', this.eye[0]); g.to(null); g.fill(); this.shown++; return true;
   }
 }
