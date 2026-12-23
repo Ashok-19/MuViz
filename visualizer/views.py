@@ -4,7 +4,7 @@ from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_safe, require_POST
 
 from .forms import MusicLinkForm
 from .models import Track
@@ -25,20 +25,20 @@ def track_payload(track):
     }
 
 
-@require_GET
+@require_safe
 def index(request):
     """The whole app is one page: songs are opened, read and played in the browser."""
     return render(request, 'visualizer/index.html')
 
 
-@require_GET
+@require_safe
 def player(request, track_id):
     """Old player links open the same page and start that song."""
     get_object_or_404(Track, pk=track_id)
     return render(request, 'visualizer/index.html', {'start': track_id if settings.SHARED_LIBRARY else ''})
 
 
-@require_GET
+@require_safe
 def api_library(request):
     """Songs already kept on this server. Off on a public site, where it would show everyone's songs to everyone."""
     if not settings.SHARED_LIBRARY:
@@ -77,7 +77,7 @@ def api_link(request):
     return JsonResponse(track_payload(track))
 
 
-@require_GET
+@require_safe
 def api_lyrics(request):
     """Timed lyrics for a title and artist, as LRC text. 204 when there are none."""
     title = request.GET.get('title', '').strip()[:200]
