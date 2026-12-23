@@ -1,131 +1,17 @@
-{% extends 'visualizer/base.html' %}
-{% load static %}
-
-{% block title %}MuViz — Music Visualizer{% endblock %}
-
-{% block body %}
-<header class="header">
-    <div class="logo">
-        <div class="logo-icon">M</div>
-        MuViz
-    </div>
-    <button class="btn-icon" id="themeToggle" title="Toggle dark mode">
-        <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-        </svg>
-    </button>
-</header>
-
-<section class="hero animate-fade-in">
-    <h1>Play music.<br>See it move.</h1>
-    <p>Upload audio or paste a public link. Then open the visualizer.</p>
-</section>
-
-<section class="upload-section animate-fade-in-up stagger-1">
-    <div class="upload-shell">
-        <div class="upload-card upload-card-primary">
-
-            <div class="drop-zone" id="dropZone">
-                <div class="drop-backdrop"></div>
-                <span class="drop-icon">♪</span>
-                <div class="drop-text">Drop audio files here</div>
-                <div class="drop-subtext">or keep adding files in multiple picks</div>
-                <div class="drop-action">
-                    <span class="drop-action-pill">Choose File</span>
-                    <span class="drop-action-hint">Max 50 MB each</span>
-                </div>
-                <div class="drop-formats">MP3 WAV FLAC AAC M4A OGG WEBM</div>
-                <div class="upload-tip">Tip: MP3 files from Audio.com usually give better lyric availability and sync.</div>
-                <input type="file" id="fileInput" accept=".mp3,.wav,.ogg,.flac,.aac,.m4a,.webm" multiple hidden>
-            </div>
-
-            <div class="selected-file" id="selectedFile" hidden>
-                <div class="selected-file-icon">♪</div>
-                <div class="selected-file-copy">
-                    <div class="selected-file-name" id="selectedFileName">No file selected</div>
-                    <div class="selected-file-meta" id="selectedFileMeta">Ready for upload</div>
-                </div>
-            </div>
-
-            <div class="queued-upload" id="queuedUpload" hidden>
-                <div class="queued-upload-head">
-                    <div class="queued-upload-title" id="queuedUploadTitle">0 tracks queued</div>
-                    <button type="button" class="queued-upload-clear" id="clearQueueBtn">Clear</button>
-                </div>
-                <div class="queued-upload-list" id="queuedUploadList"></div>
-                <button type="button" class="queued-upload-start" id="startQueueBtn" disabled>Process queue and open player</button>
-            </div>
-
-            <div class="link-ingest">
-                <form class="link-form" id="linkForm" action="{% url 'visualizer:api_link' %}" method="post">
-                    <label class="link-label" for="linkInput">Link</label>
-                    <div class="link-row">
-                        <input
-                            type="url"
-                            class="link-input"
-                            id="linkInput"
-                            name="url"
-                            placeholder="https://soundcloud.com/... "
-                            required
-                        >
-                        <button class="link-submit" id="linkSubmit" type="submit">Open</button>
-                    </div>
-                    <div class="link-hint">SoundCloud, Internet Archive, direct audio.</div>
-                </form>
-                <div class="link-status" id="linkStatus" hidden>Ready for link import</div>
-            </div>
-
-            <div class="upload-progress" id="uploadProgress">
-                <div class="spinner"></div>
-                <div class="progress-bar">
-                    <div class="progress-fill" id="progressFill"></div>
-                </div>
-                <span class="progress-text" id="progressText">Uploading...</span>
-            </div>
-        </div>
-    </div>
-</section>
-
-
-{% if library %}
-<section class="library-section animate-fade-in-up stagger-2" aria-labelledby="libraryTitle">
-    <div class="library-head">
-        <div>
-            <h2 class="library-title" id="libraryTitle">Library</h2>
-            <p class="library-sub">{{ library|length }} recent track{{ library|length|pluralize }}</p>
-        </div>
-        <button type="button" class="library-play-all" id="playAllBtn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>
-            Play all
-        </button>
-    </div>
-    <div class="library-grid" id="libraryGrid">
-        {% for t in library %}
-        <a class="library-card" href="{% url 'visualizer:player' t.id %}" data-index="{{ forloop.counter0 }}" style="--h: {{ t.hue }}">
-            <div class="library-cover">
-                {% if t.cover %}
-                <img src="{{ t.cover }}" alt="" loading="lazy" decoding="async">
-                {% else %}
-                <span class="library-cover-fallback" aria-hidden="true">{{ t.title|slice:":1"|upper }}</span>
-                {% endif %}
-                <span class="library-play" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
-                </span>
-            </div>
-            <div class="library-meta">
-                <div class="library-name" title="{{ t.title }}">{{ t.title }}</div>
-                <div class="library-artist">{{ t.artist|default:"Unknown artist" }}</div>
-            </div>
-        </a>
-        {% endfor %}
-    </div>
-    {{ library|json_script:"libraryData" }}
-</section>
-{% endif %}
-
-<div class="toast" id="toast"></div>
-{% endblock %}
-
-{% block scripts %}
-<script src="{% static 'js/app.js' %}?v=20261216-library1"></script>
-{% endblock %}
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MuViz</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Add a song and watch it. MuViz listens to the whole song first, then plays it with visuals that follow every beat, build-up and drop.">
+<meta name="theme-color" content="#05040a">
+<link rel="icon" type="image/svg+xml" href="{% static 'favicon.svg' %}">
+<link rel="stylesheet" href="{% static 'muviz/style.css' %}">
+<link rel="modulepreload" href="{% static 'muviz/app.js' %}">
+</head>
+<body data-server="1"{% if start %} data-start="{{ start }}"{% endif %}>
+{% include 'visualizer/stage.html' %}
+<script type="module" src="{% static 'muviz/app.js' %}"></script>
+</body>
+</html>
