@@ -204,8 +204,7 @@ Not measured yet: generation time and frame rate on a real laptop. Step 1 measur
 | Grown forms | a library of models | endless variety, tiny download | harder to make beautiful |
 | Try many, keep one | one careful guess | bad worlds never reach the screen | seconds of work per song |
 | Large shared shaders | shaders written per song | starts fast, no stutter | surprises come from form more than from surface |
-| A built-in director that always works | only an AI director | free, private, works offline | its ideas come from a grammar, so they are less surprising |
-| Room for an AI director that writes the same treatment | a grammar alone | reads the story in the lyrics, real invention | a key, a small cost per song, and the lyrics leave the device |
+| A built-in director, no language model (decided) | an AI service that writes treatments | free, private, works offline, no key | its ideas come from rules we write, so the craft has to be in the rules |
 | Three.js on WebGPU | a game engine (Unreal, Godot) | one link, any computer | less ready-made realism |
 
 A graphics card may round differently on another computer, so the judge could prefer another candidate there. The winner is stored with the song, so on one device a song never changes its world.
