@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dice } from '../static/muviz/voyage/maths.js';
+import * as machines from '../static/muviz/engine/grow/machines.js';
+import * as flyers from '../static/muviz/engine/grow/flyers.js';
+
+const LAWS = ['order', 'hardness', 'growth', 'age', 'gravity', 'density', 'openness', 'scale', 'wetness', 'warmth', 'darkness', 'restlessness'], all = (v) => Object.fromEntries(LAWS.map((k) => [k, v]));
+const finite = (list, name) => { for (const v of list) if (!Number.isFinite(v)) assert.fail(`${name}: a number that is none`); };
+
+test('machines: whole, finite, the same for the same seed, and lighter from far away', () => {
+  for (const name of ['car', 'train', 'walker', 'drum']) for (const laws of [all(0), all(0.5), all(1)]) {
+    const near = machines[name](dice(7), laws, { detail: 1 }), far = machines[name](dice(7), laws, { detail: 0 }), again = machines[name](dice(7), laws, { detail: 1 });
+    for (const s of [near, far]) { finite(s.position, name); finite(s.normal, name); finite(s.tone, name); const corners = s.position.length / 3; assert.ok(s.index.length > 30, name); for (const i of s.index) if (i >= corners) assert.fail(`${name}: a face without a corner`); assert.ok(s.lights.length, `${name} has no light`); assert.ok(s.bones.length, `${name} can't move`); }
+    assert.deepEqual(near.position, again.position); assert.ok(far.index.length < near.index.length * 0.35, `${name} is too heavy from far away`);
+  }
+});
+
+test('machines: posing them for any moment gives real numbers', () => {
+  for (const name of ['car', 'train', 'walker', 'drum']) { const s = machines[name](dice(3), all(0.5)); for (const t of [0, 1.7, 95.3]) { const matrices = machines.pose(s, { time: t, distance: t * 6, strikes: [] }); finite(Array.from(matrices).flat(Infinity).filter((v) => typeof v === 'number'), name); } }
+});
+
+test('soft heroes: they move, and a moment looks the same whether it was reached by playing or by jumping', () => {
+  const corners = (h) => h.sheets.flatMap((s) => Object.values(s).filter((v) => v instanceof Float32Array).map((v) => Float32Array.from(v)));
+  for (const name of ['cloth', 'dancer', 'pages', 'lantern', 'bird', 'wolf']) {
+    const a = flyers[name](dice(7), all(0.5)), b = flyers[name](dice(7), all(0.5)); for (let t = 0; t < 3; t += 0.25) a.move(t); a.move(3); const played = corners(a); b.move(3); const jumped = corners(b); played.forEach((v, i) => finite(v, name)); assert.deepEqual(played, jumped, name);
+    a.move(4); assert.notDeepEqual(corners(a), jumped, `${name} stands still`);
+  }
+});
