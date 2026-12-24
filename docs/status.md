@@ -17,7 +17,17 @@
 
    What did it: light beams and lamp glow are drawn at half size (`draw/film.js`), and `draw/pace.js` holds an even rhythm and draws fewer points only when it must. WebGPU and WebGL 2 are equally fast; the card decides. Chrome on Linux picks the slow one of two cards by itself. `taau` was tried and dropped: thin lights got torn edges.
 2. **The judge: connected.** `draw/rushes.js` draws three small pictures of every shot before the film begins, asks `judge.js` (can the hero be seen? black, empty, flat, mirrored?) and has bad ones done again by `Operator.again(i)`. It takes about 10 seconds on the RTX 3050, 12 at most. Still open: do it while the first shots already play; "mirrored" is what most often stays.
-3. **The great moment is only light so far.** The treatment says what happens ("a wave as tall as a house", "the hero becomes what it was looking for"); nothing shows it yet. The same goes for the motif, and for how the drums and the voice move things.
+3. **The music moves the world** (`engine/score.js`). Everything that answers the music asks there, so all of it moves together:
+   | Heard | Seen |
+   |---|---|
+   | kick | a ring of light runs out from the hero over the city, the lens leans in |
+   | snare | other windows flare, the lens leans back |
+   | voice | the hero and the thread of light shine |
+   | loudness, ranked within the song | how bright, clear and close the world is |
+   | the beat | the whale's stroke, the walker's steps |
+   | the great moment | a wave of light wakes every window, and they stay awake |
+
+   `film.mjs --link 120-128` measures it: after a clear hit the light now jumps by 25% (it was 4%) and the movement by 132% (it was 24%). Still open: what the treatment promises for the great moment ("a wave as tall as a house", "the hero becomes what it was looking for") and the motif.
 4. **Heroes: eleven can play.** `heroes.js` says who, how fast, how high and how the camera takes them; `draw/actor.js` moves them with the music. The director only casts those (`can: READY`).
    - `grow/machines.js`: `car`, `train` (with `track`), `walker` (the director's `machine`), `drum`. Rigid parts moved by bones: `pose(machine, { time, distance, strikes })`, `posed`, `lightsAt`, and `dress(machine, { THREE, noiseAt, matter })` for the look.
    - `grow/flyers.js`: `cloth`, `dancer` (the director's `masks`), `pages` (the director's `letters`), `lantern`, `bird`, `wolf`. `hero.move(t, cue)` is a pure function of time; `cue` carries path, beat, energy and wind. `draw/flyers.js` has their look: `dress(made, { film, sun, sunLight, age })`.
@@ -34,7 +44,7 @@
 Fine surface detail and sharpness are below the reference. Broken walls look like paper. The sea floor is plain close up. No material for wood. Fish are simple. The camera sometimes picks a dull angle when a shot has few good places.
 
 ## Running the look tools with a graphics card
-They need Playwright (`npm install playwright` outside the repo's own files, or globally) and ffmpeg. `LOOK_GPU=1` uses the installed Chrome and the graphics card. If there are two, `VK_ICD_FILENAMES` chooses: `/usr/share/vulkan/icd.d/nvidia_icd.json` or `radeon_icd.json`. `--speed` measures instead of taking pictures.
+They need Playwright (`npm install playwright` outside the repo's own files, or globally) and ffmpeg. `LOOK_GPU=1` uses the installed Chrome and the graphics card. If there are two, `VK_ICD_FILENAMES` chooses: `/usr/share/vulkan/icd.d/nvidia_icd.json` or `radeon_icd.json`. `--speed` measures instead of taking pictures. The library draws a scene only once per tick of the browser; `Film.render` asks for a new one each time, or tools that go faster than the screen get old pictures.
 
     LOOK_GPU=1 node tools/look/film.mjs song.mp3 out --lyrics song.lrc --at 30,93,176 --size 1920x1080
     LOOK_GPU=1 node tools/look/film.mjs song.mp3 out --clip 163-176 --size 1920x1080

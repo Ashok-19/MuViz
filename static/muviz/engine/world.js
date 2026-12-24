@@ -6,6 +6,7 @@ import { Way } from './stage/way.js';
 import { layout } from './stage/layout.js';
 import { Operator } from './stage/operator.js';
 import { heroOf } from './heroes.js';
+import { Score } from './score.js';
 import * as structures from './grow/structures.js';
 import * as creatures from './grow/creatures.js';
 import * as ground from './grow/ground.js';
@@ -15,9 +16,9 @@ export function buildWorld({ map, treatment, laws, seed }) {
   const r = dice(seed * 19 + 1), pair = (make, k, ...more) => ({ near: make(dice(seed * 7 + k), laws, ...more, 1), far: make(dice(seed * 7 + k), laws, ...more, 0) });
   // The way first: everything else stands beside it. How high the hero goes above the ground changes from part to part.
   const hero = heroOf(treatment.cast.hero, dice(seed * 5 + 9), laws), [slow, fast] = hero.pace, arc = treatment.arc, field = (road) => ground.land(dice(seed * 3 + 2), laws, { size: 4000, path: middle, road });
-  const path = new Way(map, seed, { slow, fast }), middle = across(path, path.x), wild = field(null);
+  const path = new Way(map, seed, { slow, fast, step: hero.step }), middle = across(path, path.x), wild = field(null);
   const lift = (t) => { const b = arc.find((a) => t < a.end) || arc[arc.length - 1]; return ({ alone: 9, leave: 13, travel: 17, return: 15, quiet: 11, gather: 20, blow: 14, peak: 30, after: 26, last: 12 }[b.role] ?? 15) * hero.lift; };
-  const way = new Way(map, seed, { slow, fast, height: (t, x, z) => wild.height(x, z) + lift(t) + hero.stand }), high = across(way, way.y), land = hero.lift ? wild : field((z) => high(z) - hero.stand);
+  const way = new Way(map, seed, { slow, fast, step: hero.step, height: (t, x, z) => wild.height(x, z) + lift(t) + hero.stand }), high = across(way, way.y), land = hero.lift ? wild : field((z) => high(z) - hero.stand);
   const heights = [44, 58, 72, 52, 96], towers = heights.map((h, k) => pair((q, l, o, detail) => structures.tower(q, l, { ...o, detail }), 100 + k, { height: h * mix(0.8, 1.35, laws.scale), width: mix(13, 20, r()) }));
   const things = [['rock', 5], ['rubble', 8], ['weed', 7], ['coral', 4], ['rock', 2.5], ['weed', 4], ['lampPost', 6], ['wreck', 9]].filter(([n]) => ground[n]), small = things.map(([name, size], k) => pair((q, l, o, detail) => ground[name](q, l, { ...o, detail }), 200 + k, { size }));
   const bridges = [0, 1, 2].map((k) => pair((q, l, o, detail) => structures.bridge(q, l, { ...o, detail }), 300 + k, { length: 50 })), fish = creatures.fish(dice(seed * 5 + 3), laws, { length: 0.9, detail: 1 });
@@ -27,7 +28,7 @@ export function buildWorld({ map, treatment, laws, seed }) {
   for (const b of places.bridges) for (let k = 0; k <= 6; k++) solids.push({ x: b.x + Math.sin(b.turn) * 50 * b.long * k / 6, z: b.z + Math.cos(b.turn) * 50 * b.long * k / 6, radius: 7, low: b.y - 17, top: b.y + 9 });
   const air = airOf(treatment, laws), operator = new Operator({ way, shots: treatment.shots, hero, solids, ground: land.height, seed, sight: Math.min(0.8 / air.thick, 45 + 2 * hero.size) });
   const rails = hero.name === 'train' ? railsOf(way, (detail) => track(dice(seed * 7 + 400), laws, { length: RAIL, detail })) : null;
-  const lamps = lampsOf(places, r); return { laws, seed, way, land, towers: places.towers, small: places.small, bridges: places.bridges, fish: ['deep', 'water'].includes(treatment.cast.ground) ? fish : null, kits: { towers, small, bridges }, hero, rails, operator, lamps, arc, air, thread: hero.lift > 0 };
+  const lamps = lampsOf(places, r); return { laws, seed, way, land, towers: places.towers, small: places.small, bridges: places.bridges, fish: ['deep', 'water'].includes(treatment.cast.ground) ? fish : null, kits: { towers, small, bridges }, hero, rails, operator, lamps, arc, air, score: new Score(map, arc, way), thread: hero.lift > 0 };
 }
 
 /** How wide and how high a shape really is. The few parts that stick out furthest don't count. */

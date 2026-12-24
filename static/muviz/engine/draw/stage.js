@@ -33,7 +33,7 @@ class Crowd {
 export class Stage {
   /** world: { laws, way, towers, small, land, kits: { towers, small }, hero }, all made before. */
   constructor(world, film) {
-    this.world = world; this.film = film; this.scene = new Scene(); const m = this.matter = new Matter(), L = world.laws; Object.assign(m, {}); m.age.value = L.age; m.wet.value = L.wetness; m.green.value = 0.25 + 0.75 * L.growth; m.awake.value = mix(0.62, 0.3, L.age);
+    this.world = world; this.film = film; this.scene = new Scene(); const m = this.matter = new Matter(), L = world.laws; Object.assign(m, {}); m.age.value = L.age; m.wet.value = L.wetness; m.green.value = 0.25 + 0.75 * L.growth; this.awake = m.awake.value = mix(0.62, 0.3, L.age);
     this.towers = new Crowd(world.kits.towers, m.solid, world.towers, { near: 5, far: 90, reach: 460 }); this.small = new Crowd(world.kits.small, m.solid, world.small, { near: 22, far: 240, reach: 130, big: 0.07 }); this.bridges = new Crowd(world.kits.bridges, m.solid, world.bridges, { near: 5, far: 40, reach: 330, big: 0.4 }); this.scene.add(...this.towers.meshes, ...this.small.meshes, ...this.bridges.meshes); this.soil = m.make({ floor: true });
     this.sun = new DirectionalLight(new Color(0.55, 0.92, 1), 1.6); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 1, far: 620 }); this.sun.shadow.normalBias = 0.12; this.sky = new HemisphereLight(0x4a9ab8, 0x081420, 0.6); this.scene.add(this.sun, this.sun.target, this.sky);
     this.patches = new Map(); this.hero = actor(world.hero, world, film, m); this.scene.add(...this.hero.objects); if (world.rails) { this.rails = new Crowd(world.rails.kits, m.solid, world.rails.items, { near: 14, far: 40, reach: 200, big: 0.12 }); this.scene.add(...this.rails.meshes); } this.makeDust(dice(world.seed + 5)); if (world.thread) this.makeThread(); if (world.fish) this.makeFish(world.fish, dice(world.seed + 9));
@@ -64,7 +64,7 @@ export class Stage {
     const f = normalize(wave(turn.add(way.mul(0.02))).sub(wave(turn))), side = normalize(cross(vec3(0, 1, 0), f)), up = cross(f, side), size = s.x.mul(0.7).add(0.6), p = positionGeometry, bent = p.x.add(sin(p.z.mul(5).sub(t.mul(9).add(s.y.mul(40)))).mul(0.07).mul(p.z.sub(0.45).abs())), put = (v) => side.mul(v.x).add(up.mul(v.y)).add(f.mul(v.z));
     m.positionNode = c.xyz.add(wave(turn)).add(put(vec3(bent, p.y, p.z).mul(size))); m.normalNode = transformNormalToView(normalize(put(normalGeometry))); m.colorNode = mix3(vec3(0.02, 0.035, 0.045), vec3(0.30, 0.40, 0.43), smoothstep(0.10, -0.08, p.y)); const mesh = new Mesh(geometryOf(shape), m); mesh.count = n; mesh.frustumCulled = false; this.scene.add(mesh); this.fish = mesh;
   }
-  swim(t) { for (let k = 0; k < 3; k++) { const h = this.world.way.at(Math.max(0, t + [5, -3, 12][k])), a = h.heading + [1.2, -1.6, 0.4][k] + 0.7 * wander(t * 0.05, 300 + k), d = [24, 30, 38][k] + 6 * wander(t * 0.07, 310 + k); this.shoals.array[k].set(h.x + Math.sin(a) * d, h.y + [4, -3, 12][k] + 4 * wander(t * 0.09, 320 + k), h.z + Math.cos(a) * d, [8, 11, 14][k]); } }
+  swim(t, score) { for (let k = 0; k < 3; k++) { const h = this.world.way.at(Math.max(0, t + [5, -3, 12][k])), a = h.heading + [1.2, -1.6, 0.4][k] + 0.7 * wander(t * 0.05, 300 + k), d = [24, 30, 38][k] + 6 * wander(t * 0.07, 310 + k); this.shoals.array[k].set(h.x + Math.sin(a) * d, h.y + [4, -3, 12][k] + 4 * wander(t * 0.09, 320 + k), h.z + Math.cos(a) * d, [8, 11, 14][k] * (1 - 0.22 * score.hit + 1.1 * score.burst)); } }
 
   ground(eye) {
     const land = this.world.land, W = 64, i0 = Math.floor(eye.p[0] / W), j0 = Math.floor(eye.p[2] / W), want = new Set();
@@ -73,21 +73,25 @@ export class Stage {
   }
 
   /** The light of this moment, as the story wants it. */
-  lit(t, music, eye) {
-    const a = this.world.air, L = lightAt(this.world.arc, t, 60 / this.world.way.map.bpm), F = this.film, set = (u, v, k = 1) => u.value.set(v[0] * k, v[1] * k, v[2] * k); this.breath = L;
-    F.thick.value = a.thick * L.thick; set(F.lets, a.lets); set(F.top, a.top, L.open); set(F.level, a.level, L.open); set(F.deep, a.deep, L.open); set(F.sun, a.sun, L.open); F.fall.value = a.fall; F.surface.value = a.surface; F.shafts.value = a.shafts * (0.75 + 0.5 * music.slow); F.patches.value = a.patches; F.back.value = a.back ?? 0.34; F.halos.value = a.halos ?? 0.7; const way = eye.shot.light, up = a.tall ?? 0.6; F.sunDir.value.set(way[0], up, way[1]).normalize(); if (a.stone) set(this.matter.stone, a.stone);
-    this.sun.color.setRGB(...a.sun); this.sun.intensity = a.strength * L.open; this.sky.color.setRGB(...a.top); this.sky.groundColor.setRGB(...a.level); this.sky.intensity = a.sky * 2.2 * L.open; this.matter.glow.value = 7.5 * L.lamps * (0.9 + 0.2 * music.level); this.dustGlow.value = 0.45 * L.open; if (this.spark) set(this.spark, a.spark);
+  lit(t, music, eye, score) {
+    const a = this.world.air, L = lightAt(this.world.arc, t, 60 / this.world.way.map.bpm), F = this.film, W = this.world.score, set = (u, v, k = 1) => u.value.set(v[0] * k, v[1] * k, v[2] * k); this.breath = L;
+    // Loud parts are bright and clear, soft ones dim and close; a hit opens the light for an instant, the great ones wide.
+    L.open *= mix(0.6, 1.18, score.swell) * (1 + 0.28 * score.hit + 0.17 * score.answer + 0.8 * score.burst); L.lamps *= mix(0.7, 1.15, score.swell); L.thick *= mix(1.25, 0.95, score.swell); F.exposure.value = 1 + 0.10 * score.hit + 0.08 * score.answer + 0.22 * score.burst;
+    F.ring(score.rings); set(F.ringColour, a.spark); const m = this.matter; m.answer.value = score.answer; m.which.value = score.which; m.awake.value = this.awake * (t < W.peak ? 0.72 : 1); const p = t < W.peak ? null : (W.from ??= this.world.way.at(W.peak)); m.woken.value.set(p?.x ?? 0, p?.z ?? 0, score.woken);
+    F.thick.value = a.thick * L.thick; set(F.lets, a.lets); set(F.top, a.top, L.open); set(F.level, a.level, L.open); set(F.deep, a.deep, L.open); set(F.sun, a.sun, L.open); F.fall.value = a.fall; F.surface.value = a.surface; F.shafts.value = a.shafts * (0.55 + 0.6 * score.swell + 0.5 * score.hit + 0.35 * score.answer); F.patches.value = a.patches; F.back.value = a.back ?? 0.34; F.halos.value = a.halos ?? 0.7; const way = eye.shot.light, up = a.tall ?? 0.6; F.sunDir.value.set(way[0], up, way[1]).normalize(); if (a.stone) set(this.matter.stone, a.stone);
+    this.sun.color.setRGB(...a.sun); this.sun.intensity = a.strength * L.open; this.sky.color.setRGB(...a.top); this.sky.groundColor.setRGB(...a.level); this.sky.intensity = a.sky * 2.2 * L.open; this.matter.glow.value = 7.5 * L.lamps * (1 + 0.35 * score.hit); this.dustGlow.value = 0.4 * L.open * (1 + 2.2 * score.hat); if (this.spark) set(this.spark, a.spark);
   }
 
   /** eye: from the operator. music: what the song is doing now. */
   update(t, eye, music) {
-    this.lit(t, music, eye); const lampy = this.breath.lamps, warm = this.world.air.warmLamps;
+    const score = this.world.score.at(t, music); this.lit(t, music, eye, score); const lampy = this.breath.lamps, warm = this.world.air.warmLamps;
     const h = this.world.way.at(t), film = this.film; if (!this.heroSeen || Math.abs(t - (this.lastT ?? t)) > 0.5) this.hero.restart(); this.heroSeen = true; this.lastT = t;
-    this.hero.update({ t, h, music, light: this.breath, air: this.world.air, warm, sun: film.sunDir.value }); const lamps = [...this.hero.lamps];
-    if (this.threadAt) for (const k of [2.2, 4.4, 7.5]) { const p = this.threadAt(t + k + this.from.value - 0.6); lamps.push({ x: p[0], y: p[1], z: p[2], reach: 40, r: 1, g: 0.82, b: 0.48, strength: 30 * lampy * (0.4 + music.voice) }); }
+    this.hero.update({ t, h, music, score, light: this.breath, air: this.world.air, warm, sun: film.sunDir.value }); const lamps = [...this.hero.lamps];
+    if (this.threadAt) for (const k of [2.2, 4.4, 7.5]) { const p = this.threadAt(t + k + this.from.value - 0.6); lamps.push({ x: p[0], y: p[1], z: p[2], reach: 40, r: 1, g: 0.82, b: 0.48, strength: 34 * lampy * (0.2 + 1.2 * score.voice) }); }
     for (const l of this.world.lamps || []) { const d = Math.hypot(l.x - eye.p[0], l.z - eye.p[2]); if (d < 190) lamps.push({ ...l, r: warm[0], g: warm[1], b: warm[2], strength: l.strength * lampy * 1.6 }); }
-    if (this.clock) { this.from.value = 0.4 + Math.max(10, this.world.hero.size * 0.6) / Math.max(1, h.speed); this.clock.value = t; this.voice.value = music.voice; } this.matter.time.value = t; film.time.value = t;
+    if (this.clock) { this.from.value = 0.4 + Math.max(10, this.world.hero.size * 0.6) / Math.max(1, h.speed); this.clock.value = t; this.voice.value = score.voice * 1.25; } this.matter.time.value = t; film.time.value = t;
     this.sun.target.position.set(eye.p[0] + eye.f[0] * 60, eye.p[1], eye.p[2] + eye.f[2] * 60); this.sun.position.copy(film.sunDir.value).multiplyScalar(260).add(this.sun.target.position); this.sun.target.updateMatrixWorld();
-    if (this.fish) this.swim(t); this.ground(eye); this.triangles = this.towers.update(eye) + this.small.update(eye) + this.bridges.update(eye) + (this.rails?.update(eye) || 0) + this.hero.triangles; const c = film.camera; c.position.set(...eye.p); c.up.set(...eye.u); c.fov = eye.fov; c.lookAt(eye.p[0] + eye.f[0], eye.p[1] + eye.f[1], eye.p[2] + eye.f[2]); c.updateProjectionMatrix(); c.updateMatrixWorld(); film.light(lamps); film.sharp.value = eye.focus; film.depthOfField.value = Math.max(3, eye.focus * 0.8); film.bokeh.value = eye.open * 1.5;
+    // The lens leans in on the kick and back on the snare.
+    if (this.fish) this.swim(t, score); this.ground(eye); this.triangles = this.towers.update(eye) + this.small.update(eye) + this.bridges.update(eye) + (this.rails?.update(eye) || 0) + this.hero.triangles; const c = film.camera; c.position.set(...eye.p); c.up.set(...eye.u); c.fov = eye.fov * (1 - 0.035 * score.hit + 0.018 * score.answer - 0.10 * score.burst); c.lookAt(eye.p[0] + eye.f[0], eye.p[1] + eye.f[1], eye.p[2] + eye.f[2]); c.updateProjectionMatrix(); c.updateMatrixWorld(); film.light(lamps); film.sharp.value = eye.focus; film.depthOfField.value = Math.max(3, eye.focus * 0.8); film.bokeh.value = eye.open * 1.5;
   }
 }

@@ -28,5 +28,5 @@ export const READY = Object.keys(HEROES);
 
 export function heroOf(name, r, laws) {
   const h = HEROES[name]; if (!h) throw new Error(`nobody can play "${name}" yet`);
-  return { rise: 0, back: 0, stand: 0, ...h, name, shape: h.make(r, laws) };
+  const shape = h.make(r, laws); return { rise: 0, back: 0, stand: 0, ...h, name, shape, step: shape.stride ? shape.stride / 2 : 0 }; // step: metres from one foot to the next
 }

@@ -11,6 +11,8 @@ export class Matter {
     this.stone = colour(0.23, 0.22, 0.21); this.metal = colour(0.16, 0.13, 0.11); this.growth = colour(0.030, 0.055, 0.026); this.silt = colour(0.040, 0.044, 0.040); this.sand = colour(0.150, 0.140, 0.112); this.rust = colour(0.24, 0.085, 0.03);
     this.lit = colour(1.0, 0.56, 0.22); this.skin = colour(0.030, 0.038, 0.048); this.pale = colour(0.34, 0.36, 0.36);
     this.age = uniform(0.6); this.wet = uniform(0.4); this.green = uniform(0.5); this.awake = uniform(0.55); this.glow = uniform(6); this.time = uniform(0);
+    // The city answers the drums: at every snare other windows flare; and once the great wave has passed over them, they stay awake.
+    this.answer = uniform(0); this.which = uniform(0); this.woken = uniform(new Vector3());
     this.solid = this.make();
   }
 
@@ -36,11 +38,11 @@ export class Matter {
     m.colorNode = mix(edged, this.growth.mul(fine.mul(1.3).add(0.35)), growing.mul(hard)).mul(open.mul(0.55).add(0.45));
 
     // Windows: each has its own life. Some are dark, some burn low, and one in a while flickers.
-    const life = fract(luck.mul(97.31)), on = step(life, this.awake), warm = mix(this.lit, vec3(1, 0.83, 0.6), fract(luck.mul(31.7)).mul(0.6)), power = fract(luck.mul(57.9)).mul(0.85).add(0.25);
+    const life = fract(luck.mul(97.31)), past = smoothstep(this.woken.z, this.woken.z.sub(14), length(positionWorld.xz.sub(this.woken.xy))).mul(step(0.001, this.woken.z)), on = step(life, mix(this.awake, 0.94, past)), called = step(fract(luck.mul(43.7).add(this.which.mul(0.618))), 0.3).mul(this.answer), warm = mix(this.lit, vec3(1, 0.83, 0.6), fract(luck.mul(31.7)).mul(0.6)), power = fract(luck.mul(57.9)).mul(0.85).add(0.25);
     const flicker = mix(1, sin(this.time.mul(23).add(luck.mul(400))).mul(sin(this.time.mul(7.3).add(luck.mul(90)))).mul(0.35).add(0.75), step(0.93, fract(luck.mul(13.7))));
     // Behind the glass: curtains, furniture, someone's back. Never an even sheet of light.
     const inside = noiseAt(p.mul(vec3(0.75, 0.42, 0.75))).a.sub(0.5).mul(2.4).add(0.66).clamp(0.14, 1.1);
-    m.emissiveNode = warm.mul(is(2)).mul(on).mul(inside.mul(inside)).mul(power).mul(flicker).mul(this.glow.mul(0.32)).add(warm.mul(is(4)).mul(this.glow));
+    m.emissiveNode = warm.mul(is(2)).mul(max(on, called)).mul(called.mul(7).add(1)).mul(inside.mul(inside)).mul(power).mul(flicker).mul(this.glow.mul(0.32)).add(warm.mul(is(4)).mul(this.glow));
 
     const slick = this.wet.mul(broad.mul(0.6).add(0.4));
     m.roughnessNode = clamp(mix(mix(mix(mix(0.92, 0.42, is(1)), 0.6, is(6)), 0.85, rusty.mul(is(1))), 0.12, max(is(2), is(3))).sub(slick.mul(0.38)).add(dirt.mul(0.15)).add(growing.mul(0.25)), 0.08, 1);

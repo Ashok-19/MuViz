@@ -5,6 +5,7 @@
 // it lets through, light falling in from above, and a glow around every lamp that is worked out exactly instead of being marched.
 import { TSL, RenderPipeline, Vector3, Vector4, Matrix4, UnsignedByteType, traa, ao, dof, motionBlur, bloom } from '../../vendor/three.js';
 import { noiseAt } from './noise.js';
+import { RINGS } from '../score.js';
 
 const {
   pass, mrt, output, normalView, diffuseColor, roughness, metalness, uniform, uniformArray, Fn, vec2, vec3, vec4, float, uv, screenCoordinate, interleavedGradientNoise, positionWorld,
@@ -24,6 +25,8 @@ export class Film {
     this.sunDir = uniform(new Vector3(0.25, 0.9, 0.35).normalize()); this.sun = c3(0.55, 0.95, 1.0); this.shafts = uniform(0.9); this.back = uniform(0.34); this.halos = uniform(1); this.patches = uniform(0.6);
     // The lamps: place and reach, colour and strength.
     this.lampAt = uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), 'vec4'); this.lampColour = uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), 'vec4'); this.lamps = uniform(0, 'int');
+    // Light that runs out over the world from where the hero was at each hit: middle (x, z), radius and width, strength.
+    this.rings = uniformArray(Array.from({ length: RINGS }, () => new Vector4()), 'vec4'); this.ringForce = uniformArray(Array.from({ length: RINGS }, () => 0), 'float'); this.ringCount = uniform(0, 'int'); this.ringColour = c3(1, 0.8, 0.5);
     // The print.
     this.time = uniform(0); this.exposure = uniform(1); this.contrast = uniform(1.16); this.fade = uniform(1); this.grain = uniform(0.022); this.sharp = uniform(40); this.depthOfField = uniform(60); this.bokeh = uniform(2.2);
     this.shadowTint = c3(0.86, 0.98, 1.1); this.lightTint = c3(1.05, 1.0, 0.94);
@@ -104,6 +107,9 @@ export class Film {
           c.addAssign(K.rgb.mul(K.w).mul(fall).mul(nl.mul(0.88).add(0.03)).mul(base.mul(b4.w.oneMinus()).add(mix(vec3(0.04), base, b4.w).mul(shine).mul(4))).mul(away).mul(closed.mul(0.6).add(0.4)));
         });
       }); });
+      // The hits of the music pass over everything as rings of light: what already shines flares up, what is dark is lit for a moment.
+      const band = float(0).toVar(); Loop(this.ringCount, ({ i }) => { const R = this.rings.element(i), q = length(P.xz.sub(R.xy)).sub(R.z).div(R.w); band.addAssign(exp(q.mul(q).negate()).mul(this.ringForce.element(i))); });
+      c.assign(c.mul(band.mul(1.1).add(1)).add(base.add(0.02).mul(this.ringColour).mul(band).mul(max(N.y, 0).mul(0.9).add(0.35)).mul(closed).mul(none.oneMinus()).mul(1.5)));
       // Everything far away sinks into the medium.
       const patch = noiseAt(this.eye.add(d.mul(min(reach, 90))).mul(0.018).add(vec3(this.time.mul(0.02), 0, 0))).g.sub(0.5).mul(2).mul(this.patches).add(1);
       const through = exp(reach.mul(this.thick).mul(patch).negate().div(this.lets)).mul(none.oneMinus());
@@ -133,9 +139,13 @@ export class Film {
     best.forEach((l, i) => { this.lampAt.array[i].set(l.x, l.y, l.z, l.reach); this.lampColour.array[i].set(l.r, l.g, l.b, l.strength); }); this.lamps.value = best.length;
   }
 
+  /** rings: from Score.at. */
+  ring(rings) { rings.forEach((r, i) => { this.rings.array[i].set(r.x, r.z, r.r, r.wide); this.ringForce.array[i] = r.force; }); this.ringCount.value = rings.length; }
+
   /** One picture. */
   render() {
-    const c = this.camera; c.updateMatrixWorld(); this.eye.value.copy(c.position); this.world.value.copy(c.matrixWorld); this.unproject.value.copy(c.projectionMatrixInverse);
+    // The library draws a scene once per tick of the browser. Whoever asks for a picture here wants a new one, however soon.
+    this.renderer._nodes.nodeFrame.update(); const c = this.camera; c.updateMatrixWorld(); this.eye.value.copy(c.position); this.world.value.copy(c.matrixWorld); this.unproject.value.copy(c.projectionMatrixInverse);
     this.before.value.copy(this.known ? this.now.value : this.now.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); this.now.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.known = true;
     if (this.sunLamp) { const s = this.sunLamp.shadow; this.sunLamp.updateMatrixWorld(); s.updateMatrices(this.sunLamp); this.sunMatrix.value.copy(s.matrix); }
     this.pipeline.render();
