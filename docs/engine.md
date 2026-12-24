@@ -30,6 +30,7 @@ How it should look, with limits that can be checked, is in `design-system.md`.
 |---|---|---|
 | The current engine | Place, shape, material and camera are mostly rolled separately, then combined. Often nothing fits together. | Everything must come from **one source**. |
 | The sea voyage | Coherent, but one hand-made place. Every song would have been a sea. | Places must be **results**, not a list. |
+| Both | **Nobody directs.** Effects react to sound, but there is no idea, no story and no reason for any shot. | A world needs a **director**, before anything is built. |
 | Both | They trust the song reading. Measured on the ten songs, it calls a slow ballad 0.81 powerful and 0.02 tender, and puts Rap God and Unforgettable 0.05 apart (the furthest two songs are 0.37 apart). | **Understanding comes first.** |
 
 ## 3. The idea
@@ -55,6 +56,55 @@ No list of scenes, and no separate dice for each part. About twelve laws, each a
 
 A sea, an ice field, a canyon, a city or a forest are *regions* among these laws, not entries in a list. Between them lie places nobody has drawn.
 
+### The director
+
+Laws make a world hold together. They don't make it *about* anything. Between understanding a song and building its world stands a director, who answers one question first: **what is the one idea?**
+
+We studied 36 stills and 17 clips from OpenAI's "Animating worlds" (December 2026), which are also made by code driving 3D tools. Measured against 13 pictures of the current MuViz:
+
+| | Theirs, middle value | Ours |
+|---|---|---|
+| Share of the picture with no detail at all | 4% | 44% |
+| Range from dark to light | 0.61 | 0.36 |
+| Left like right | 0.22 | 0.41 |
+| Amount of colour | 0.09 | 0.10 |
+
+Colour is the same. The difference is not brighter effects; it is what fills the picture, and why. What we saw again and again:
+
+1. **One sentence.** "Carry a red scarf from a market stall to a mountain goat's horns." Someone wants to get somewhere.
+2. **One hero, with the only strong colour.** A red scarf before grey-blue mountains; a gold moon in a green night.
+3. **Something happens, and has consequences.** The wave hits the tower. The sail tears off and keeps its spin.
+4. **A turn in size.** A drop on a leaf, then the forest, then a city. Vast and tiny, never always the same distance.
+5. **Light with a source.** You can point at where it comes from.
+6. **A camera with a reason.** It follows, discovers or gives way. Long moves, few cuts.
+7. **Marks of life.** Scratches, moss, haze, something out of focus in front.
+
+The director writes these down as a **treatment**, before any world exists:
+
+```js
+{
+  premise: 'A paper lantern crosses a flooded valley to the one window still lit.',
+  hero:    { what: 'lantern', matter: 'paper', mark: 'the only warm light' },
+  place:   'a flooded valley', time: 'the last hour of night',
+  arc:     [ { part: 0, beat: 'still water, alone' }, { part: 2, beat: 'wind; others join' }, /* … */ ],
+  motif:   { what: 'rings on water', returns: ['chorus'], grows: true },
+  payoff:  { at: 'drop 2', event: 'the clouds tear open', cost: 'the lantern goes out' },
+  shots:   [ { from: 0, size: 'near', move: 'follow', why: 'we meet the hero' }, /* … */ ],
+  never:   [ 'a second strong colour', 'the hero in the middle' ]
+}
+```
+
+Five questions decide whether a treatment is kept:
+- Can it be said in one sentence?
+- Could you point at the hero in any picture?
+- Is the end different from the beginning?
+- Does the greatest moment of the music carry the greatest event?
+- Would it be wrong for another song?
+
+Heroes are things code can draw convincingly in real time: light, cloth, paper, water, birds, boats, trains, trees, stone, machines. Not faces.
+
+**What this can't give us:** those films were rendered slowly, with millions of light paths, and refined by artists. We draw 60 pictures a second in a browser. We can match their direction, not their realism.
+
 ## 4. Parts and data flow
 
 ```text
@@ -64,15 +114,17 @@ A sea, an ice field, a canyon, a city or a forest are *regions* among these laws
         │
    2 UNDERSTAND  who is this song, compared with other songs?              to rebuild
         │ profile
-   3 COMPOSE     profile → laws → blueprints (24 candidates)  ◄────┐
+   3 DIRECT      one idea: premise, hero, arc, motif, payoff, shots        new
+        │ treatment
+   4 COMPOSE     treatment + profile → laws → blueprints (24)  ◄───┐
         │ blueprints                                               │ change the best, try again
-   4 JUDGE       small pictures of each, scored ───────────────────┘
+   5 JUDGE       small pictures of each, scored ───────────────────┘
         │ the winner
-   5 GROW        ground, forms, matter, light, words; ahead of the camera, off the main thread
+   6 GROW        ground, forms, matter, light, words; ahead of the camera, off the main thread
         │ world
-   6 PERFORM     each moment: the music moves the world and the camera
+   7 PERFORM     each moment: the music moves the world and the camera
         │
-   7 DRAW        Three.js on WebGPU
+   8 DRAW        Three.js on WebGPU
 ```
 
 Each part only knows the data it is given, so each can be tested and replaced alone.
@@ -83,7 +135,7 @@ Plain data, small enough to store with the song. Everything before it decides; e
 
 ```js
 {
-  version: 1, seed: 48213,
+  version: 1, seed: 48213, treatment: { /* above */ },
   laws:    { order: .72, hardness: .31, /* … */ },
   ground:  { kind: 'field', layers: [...], water: .2 },
   forms:   [ { rule: [...], size: [...], where: {...} } ],
@@ -111,7 +163,8 @@ Each candidate is drawn as four small pictures, taken from a quiet part, a loud 
 
 | Check | Rejects |
 |---|---|
-| Left against right | mirrored pictures. The same scene measured 1.00 with the old mirror and 0.37 without; limit to start with: 0.6 |
+| The treatment | a picture in which the hero can't be found, or a payoff that shows nothing new |
+| Left against right | mirrored pictures. The same scene measured 1.00 with the old mirror and 0.37 without. Limits are in `design-system.md` |
 | Filled depth | things floating in a void |
 | Focus | nothing to look at, or everything shouting |
 | Contrast and colour | mud, glare, clashing hues |
@@ -151,7 +204,8 @@ Not measured yet: generation time and frame rate on a real laptop. Step 1 measur
 | Grown forms | a library of models | endless variety, tiny download | harder to make beautiful |
 | Try many, keep one | one careful guess | bad worlds never reach the screen | seconds of work per song |
 | Large shared shaders | shaders written per song | starts fast, no stutter | surprises come from form more than from surface |
-| Everything on the device | an AI service that writes blueprints | free, private, works offline | shallower reading of the words. The blueprint leaves room to add one later |
+| A built-in director that always works | only an AI director | free, private, works offline | its ideas come from a grammar, so they are less surprising |
+| Room for an AI director that writes the same treatment | a grammar alone | reads the story in the lyrics, real invention | a key, a small cost per song, and the lyrics leave the device |
 | Three.js on WebGPU | a game engine (Unreal, Godot) | one link, any computer | less ready-made realism |
 
 A graphics card may round differently on another computer, so the judge could prefer another candidate there. The winner is stored with the song, so on one device a song never changes its world.
@@ -169,16 +223,16 @@ A graphics card may round differently on another computer, so the judge could pr
 | Step | Done when |
 |---|---|
 | 1. Understand, and the exam itself | the ballad reads as tender, and all ten songs are clearly apart |
-| 2. Laws and blueprints, ground and forms, in plain grey | ten grey worlds that are obviously ten places |
-| 3. Matter, light, air | ten worlds you would want to walk into |
-| 4. The judge | it rejects what you would reject |
-| 5. Perform, camera and words | whole songs, watched from start to end |
-| 6. Into the player | the old engine is removed |
+| 2. The director | from ten treatments, without titles, you can tell which song is which |
+| 3. Laws and blueprints, ground, forms and the hero, in plain grey | ten grey worlds that are obviously ten places |
+| 4. Matter, light, air | ten worlds you would want to walk into |
+| 5. The judge | it rejects what you would reject |
+| 6. Perform, camera and words | whole songs, watched from start to end |
+| 7. Into the player | the old engine is removed |
 
 **Kept from the work so far:** Three.js as one file, the route, pace, camera and drop timing of `journey.js`, and its tests. The rocks and hand-set skies give way to what the laws grow.
 
 ## 10. To look at again later
 
-- An optional director that reads the lyrics' story and proposes blueprints.
 - Learning from what each listener replays or skips.
 - Songs over 25 minutes and live streams, where the end isn't known at the start.

@@ -90,7 +90,7 @@ Every colour in a world has exactly one job. The laws choose the colours; the jo
 | Ground | what lies below and around | darker or lighter than air by a clear step |
 | Matter | the forms | its hue may differ from ground, or its lightness, not both strongly |
 | Light | the one main light | one per moment, never flat from the front |
-| Spark | the voice and the words | the purest, brightest colour; under 5% of the picture |
+| Spark | the hero, the voice and the words | the purest, brightest colour; under 5% of the picture |
 
 ### Time comes from the song
 No movement has a speed of its own. All are counted in beats, so everything belongs together at any tempo.
@@ -104,15 +104,16 @@ No movement has a speed of its own. All are counted in beats, so everything belo
 | break | 1/2 beat | the drop |
 
 ### Rules the judge can check
-Starting values. The ten-song exam and your marks decide the final ones.
+Starting values. Where a number says "studied", it is what 9 in 10 of 36 directed pictures keep to (see "The director" in `engine.md`). The ten-song exam and your marks decide the final ones.
 
 | Rule | Checked as | Start |
 |---|---|---|
-| Never mirrored | left against right | below 0.6 (old mirror 1.00, kaleidoscope 0.72, the plain scene 0.37) |
-| Never empty | share of the picture with something near or midway | at least 35% |
+| Never mirrored | left against right | below 0.5 (studied; middle 0.22. Old mirror 1.00, kaleidoscope 0.72) |
+| Never empty | share of the picture with no detail | at most 31% (studied; middle 4%. MuViz today 44%) |
+| One strong colour | where the strongest colour lies | on the hero or the words |
 | Always deep | near, middle and far all present | at least 2 of 3 in any moment, all 3 in every part |
 | Something to look at | one place clearly stronger than the rest, off-centre | 1 to 2 places |
-| Not washed out, not black | spread between dark and light areas | at least 0.35 of the range |
+| Not washed out, not black | spread between dark and light areas | at least 0.34 (studied; middle 0.61. MuViz today 0.36) |
 | The drop is an event | how different the picture is one bar before and after | at least twice an ordinary bar |
 | Easy on the eyes | large changes of brightness | at most 3 a second |
 

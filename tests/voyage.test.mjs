@@ -2,15 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyse } from '../static/muviz/analyse.js';
 import { Journey, RATE, intensities } from '../static/muviz/voyage/journey.js';
+import { read } from '../static/muviz/world/read.js';
 import { LOOKS, lean, between } from '../static/muviz/voyage/looks.js';
 import { EDM, BALLAD, RAP, SR } from './synth.mjs';
 
 const maps = Object.fromEntries(Object.entries({ edm: EDM, ballad: BALLAD, rap: RAP }).map(([name, make]) => { const s = make(); return [name, analyse(s.L, s.R, SR)]; }));
-const each = (fn) => { for (const [name, map] of Object.entries(maps)) for (const seed of [undefined, 11, 4242]) fn(new Journey(map, { title: 'A Song', seed }), `${name}/${seed}`); };
+const plan = (map, info = {}) => new Journey(map, { temper: read(map, info), ...info });
+const each = (fn) => { for (const [name, map] of Object.entries(maps)) for (const seed of [undefined, 11, 4242]) fn(plan(map, { seed }), `${name}/${seed}`); };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 test('the same song always leads over the same sea; another song over another one', () => {
-  const a = new Journey(maps.edm, {}), b = new Journey(maps.edm, {}), c = new Journey(maps.rap, {});
+  const a = plan(maps.edm, {}), b = plan(maps.edm, {}), c = plan(maps.rap, {});
   assert.deepEqual(a.rocks, b.rocks); assert.deepEqual(a.camera(20), b.camera(20)); assert.notDeepEqual(a.rocks.slice(0, 5), c.rocks.slice(0, 5));
 });
 
@@ -40,7 +42,7 @@ test('the way is clear: no rock but a gate stands on the route', () => each((j, 
 }));
 
 test('a gate opens at every drop', () => {
-  const j = new Journey(maps.edm, {}); assert.ok(maps.edm.drops.length);
+  const j = plan(maps.edm, {}); assert.ok(maps.edm.drops.length);
   for (const d of maps.edm.drops) assert.ok(j.rocks.some((rock) => rock.gate && Math.abs(rock.t - d.t) < 0.1), `no gate at ${d.t}`);
 });
 
@@ -50,12 +52,12 @@ test('a song that is loud from end to end still has quieter and louder parts', (
 });
 
 test('loud parts travel faster over a rougher sea', () => {
-  const j = new Journey(maps.edm, {}), S = maps.edm.sections, high = S.reduce((a, b) => (b.energy > a.energy ? b : a)), low = S.reduce((a, b) => (b.energy < a.energy ? b : a)), mid = (s) => (s.start + s.end) / 2;
+  const j = plan(maps.edm, {}), S = maps.edm.sections, high = S.reduce((a, b) => (b.energy > a.energy ? b : a)), low = S.reduce((a, b) => (b.energy < a.energy ? b : a)), mid = (s) => (s.start + s.end) / 2;
   assert.ok(j.route(mid(high)).speed > j.route(mid(low)).speed * 1.5); assert.ok(j.weather(mid(high)).waves > j.weather(mid(low)).waves * 1.5);
 });
 
 test('the camera is at the water when a drop lands, and gets there without a jump', () => {
-  const j = new Journey(maps.edm, { seed: 11 });
+  const j = plan(maps.edm, { seed: 11 });
   for (const d of maps.edm.drops) { const at = j.camera(d.t).p[1], waves = j.weather(d.t).waves; assert.ok(at < 5.5 + 1.8 * waves, `${at.toFixed(1)} m high at the drop`); }
 });
 

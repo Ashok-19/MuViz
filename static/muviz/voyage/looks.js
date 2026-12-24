@@ -9,7 +9,7 @@ const hex = (code) => [1, 3, 5].map((i) => {
   const x = parseInt(code.slice(i, i + 2), 16) / 255;
   return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
 });
-const look = (c, n) => ({ ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, hex(v)])), ...n });
+const look = (c, n) => ({ rain: 0, ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, hex(v)])), ...n });
 
 export const LOOKS = {
   // Before the sun: deep blue overhead, one warm line at the edge of the sea.
@@ -18,7 +18,7 @@ export const LOOKS = {
   gold: look({ zenith: '#3b6ea3', horizon: '#ffd9a1', glow: '#ffe6b8', sun: '#ffd08a', cloud: '#7f86a8', sea: '#0d6a72', spark: '#fff1c9' }, { height: 0.2, power: 5.2, disc: 1, stars: 0, exposure: 0.85 }),
   rose: look({ zenith: '#2a2350', horizon: '#e58fa3', glow: '#ffc4b0', sun: '#ffab9a', cloud: '#4b3563', sea: '#1c4a6b', spark: '#ffd0dc' }, { height: 0.06, power: 3.2, disc: 0.8, stars: 0.15, exposure: 1.0 }),
   moon: look({ zenith: '#070c1c', horizon: '#33507d', glow: '#b9d2ff', sun: '#cfe0ff', cloud: '#111a30', sea: '#063b4a', spark: '#a8d8ff' }, { height: 0.32, power: 1.5, disc: 0.9, stars: 1, exposure: 1.35 }),
-  storm: look({ zenith: '#10161f', horizon: '#4f6673', glow: '#a9c4c9', sun: '#b8d0d2', cloud: '#141b24', sea: '#0d5a58', spark: '#d9f2ff' }, { height: 0.24, power: 1.1, disc: 0, stars: 0, exposure: 1.2 }),
+  storm: look({ zenith: '#10161f', horizon: '#4f6673', glow: '#a9c4c9', sun: '#b8d0d2', cloud: '#141b24', sea: '#0d5a58', spark: '#d9f2ff' }, { height: 0.24, power: 1.1, disc: 0, stars: 0, exposure: 1.2, rain: 1 }),
   aurora: look({ zenith: '#050a1a', horizon: '#1d5a62', glow: '#7dffd0', sun: '#a6ffe0', cloud: '#0c1a2a', sea: '#05664f', spark: '#8dffc8' }, { height: 0.4, power: 1.1, disc: 0.25, stars: 1, exposure: 1.4 }),
   neon: look({ zenith: '#0a0620', horizon: '#c2256f', glow: '#ff5fa2', sun: '#ff6f91', cloud: '#22103f', sea: '#1a2f8a', spark: '#6fe9ff' }, { height: 0.055, power: 3.2, disc: 1, stars: 0.5, exposure: 1.1 }),
 };
