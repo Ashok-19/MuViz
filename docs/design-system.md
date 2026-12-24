@@ -17,7 +17,7 @@ Measured in a browser at 1440×900 and 390×844, with the controls shown over a 
 | Back arrow | **1.3** | 19.1 | 3 |
 | Play | 5.1 | 19.9 | 3 |
 
-(Contrast ratios against WCAG AA. Phone results are the same within 0.1. The soft text shadow is not counted.) This is common, not rare: in the current engine 42 to 47% of worlds are bright ones.
+(Contrast ratios against WCAG AA. Phone results are the same within 0.1. The soft text shadow is not counted.) This is common, not rare: in the current engine 43 to 47% of worlds are bright ones (300 worlds for each of four made-up test songs).
 
 | Other checks | Result |
 |---|---|
