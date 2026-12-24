@@ -24,5 +24,7 @@ export class Way {
   /** When the hero has come this many metres. */
   when(far) { let a = 0, b = this.count - 1; while (b - a > 1) { const m = (a + b) >> 1; if (this.far[m] <= far) a = m; else b = m; } return (a + clamp((far - this.far[a]) / (this.far[b] - this.far[a] || 1))) / RATE; }
   /** The nearest the way ever comes to a point, seen from above. */
-  distanceTo(x, z, step = 8) { let best = Infinity; for (let i = 0; i < this.count; i += step) { const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2; if (d < best) best = d; } return Math.sqrt(best); }
+  distanceTo(x, z, step = 8) { return this.nearest(x, z, step).distance; }
+  /** The same, and how high the way runs there. */
+  nearest(x, z, step = 8) { let best = Infinity, at = 0; for (let i = 0; i < this.count; i += step) { const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2; if (d < best) { best = d; at = i; } } return { distance: Math.sqrt(best), y: this.y[at] }; }
 }

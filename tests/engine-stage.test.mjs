@@ -8,7 +8,7 @@ import { lawsOf } from '../static/muviz/engine/laws.js';
 import { airOf, lightAt } from '../static/muviz/engine/air.js';
 import { direct } from '../static/muviz/engine/director.js';
 import { GROUNDS } from '../static/muviz/engine/story.js';
-import { measure, faults, LOOK } from '../static/muviz/engine/judge.js';
+import { measure, faults, blame, LOOK } from '../static/muviz/engine/judge.js';
 import { EDM, BALLAD, SR } from './synth.mjs';
 
 const [edm, ballad] = [EDM, BALLAD].map((make) => { const s = make(); return analyse(s.L, s.R, SR); }), TRAITS = ['power', 'tender', 'dance', 'machine', 'raw', 'wordy', 'sung', 'bright', 'weight', 'room', 'drama', 'restless', 'joy', 'sorrow', 'wild', 'dark'];
@@ -26,6 +26,17 @@ test('nothing is built on the way, bridges cross above it, and the same seed bui
   const w = new Way(edm, 9, { height: (t, x, z) => hills(x, z) + 14 }), make = () => layout({ way: w, laws: { density: 0.7, order: 0.4, age: 0.5 }, seed: 9, kit: { towers: 5, small: 6, bridges: 2 }, ground: hills }), a = make(); assert.deepEqual(a, make()); assert.ok(a.towers.length > 60);
   for (const o of a.towers) assert.ok(w.distanceTo(o.x, o.z, 2) > o.radius + 10, 'a tower stands on the way');
   for (const b of a.bridges) for (let k = 0; k <= 4; k++) { const x = b.x + Math.sin(b.turn) * 50 * b.long * k / 4, z = b.z + Math.cos(b.turn) * 50 * b.long * k / 4; if (w.distanceTo(x, z, 2) < 8) assert.ok(b.y - 17 > hills(x, z) + 20, 'a bridge hangs in the way'); }
+});
+
+test('the judge wants to see the hero, and would rather have a small fault than lose it', () => {
+  const W = LOOK.width, H = LOOK.height, a = new Uint8Array(W * H * 4); for (let i = 0; i < W * H; i++) a.fill((Math.abs(Math.sin(i * 12.9) * 43758.5) % 1) * 255, i * 4, i * 4 + 4); const m = measure(a);
+  assert.deepEqual(faults(m, { hero: { alone: 0.02, seen: 0.019 } }), []); assert.deepEqual(faults(m, { hero: { alone: 0.02, seen: 0.01 } }), ['hidden']); assert.deepEqual(faults(m, { hero: { alone: 0, seen: 0 } }), ['no hero']); assert.deepEqual(faults(m, { hero: { alone: 0.9, seen: 0.9 } }), ['too close']);
+  assert.ok(blame(['mirrored', 'flat'], { alone: 0.1, seen: 0.1 }) < blame(['hidden'], { alone: 0.1, seen: 0.02 }));
+});
+
+test('nothing hangs in the way of the hero, however low it flies', () => {
+  for (const seed of [9, 40]) for (const lift of [6, 14]) { const w = new Way(edm, seed, { height: (t, x, z) => hills(x, z) + lift }), { bridges } = layout({ way: w, laws: { density: 0.8, order: 0.3, age: 0.5 }, seed, kit: { towers: 5, small: 6, bridges: 2 }, ground: hills, corridor: 17, high: 6 });
+    for (const b of bridges) for (let k = 0; k <= 12; k++) { const x = b.x + Math.sin(b.turn) * 50 * b.long * k / 12, z = b.z + Math.cos(b.turn) * 50 * b.long * k / 12, n = w.nearest(x, z, 2); assert.ok(n.distance > 6 || b.y - 17 > n.y + 4, `a bridge ${(b.y - n.y).toFixed(1)} m above the way`); } }
 });
 
 test('the camera never stands inside anything or under the ground, and the hero is seen', () => {

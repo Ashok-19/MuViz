@@ -15,6 +15,7 @@ import { fingerprint } from '../../static/muviz/voyage/journey.js';
 import { Film } from '../../static/muviz/engine/draw/film.js';
 import { Stage } from '../../static/muviz/engine/draw/stage.js';
 import { Pace } from '../../static/muviz/engine/draw/pace.js';
+import { review } from '../../static/muviz/engine/draw/rushes.js';
 
 const $ = (id) => document.getElementById(id), say = async (text) => { $('say').textContent = text; await new Promise((ok) => setTimeout(ok, 30)); }, audio = new Audio(), pace = new Pace();
 let scale = 0, renderer, camera, film, stage, world, ear, treatment, shotFrom = null, asked = false, count = 0;
@@ -28,7 +29,7 @@ async function begin(song, lrc) {
   await say('Understanding it…'); const title = song.name.replace(/\.\w+$/, ''), profile = understand({ map, measures: measure(left, right, 22050, map), words: readWords({ title, lines: lrc ? parseLrc(await lrc.text()) : [], duration: map.duration }) }), seed = fingerprint(map);
   treatment = direct({ profile, map, seed, can: READY }); await say(treatment.premise);
   world = buildWorld({ map, treatment, laws: lawsOf(profile, treatment.cast.ground), seed }); renderer = new WebGPURenderer({ canvas: $('picture'), antialias: false, powerPreference: 'high-performance' }); await renderer.init(); renderer.shadowMap.enabled = true;
-  camera = new PerspectiveCamera(40, 1, 0.25, 1400); size(); film = new Film(renderer, null, camera); stage = new Stage(world, film); film.open(stage.scene, stage.sun); ear = new SongEar(map); size(); draw(0, 1 / 30); for (let i = 0; i < 24; i++) pace.watch(await new Promise(requestAnimationFrame)); draw(0.05, 1 / 30);
+  camera = new PerspectiveCamera(40, 1, 0.25, 1400); size(); film = new Film(renderer, null, camera); stage = new Stage(world, film); film.open(stage.scene, stage.sun); ear = new SongEar(map); await say('Choosing where the camera stands…'); size(); await review({ renderer, film, stage, ear }); size(); draw(0, 1 / 30); for (let i = 0; i < 24; i++) pace.watch(await new Promise(requestAnimationFrame)); draw(0.05, 1 / 30);
   audio.src = URL.createObjectURL(song); $('ask').hidden = true; $('facts').hidden = false; audio.play().catch(() => { $('ask').hidden = false; $('say').textContent = 'Ready.'; $('choose').hidden = false; $('choose').textContent = 'Play'; $('choose').onclick = () => { $('ask').hidden = true; audio.play(); }; }); requestAnimationFrame(loop);
 }
 function draw(t, dt) {

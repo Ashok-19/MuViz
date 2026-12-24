@@ -112,7 +112,7 @@ export class Film {
 
     const steady = traa(convertToTexture(this.picture), depth, velocity, camera), viewZ = shot.getViewZNode(); this.steady = steady;
     let film = steady; if (focus) film = dof(steady, viewZ, this.sharp, this.depthOfField, this.bokeh);
-    if (blur) film = motionBlur(convertToTexture(film), velocity.mul(vec2(0.5, -0.5)).mul(0.5), 8);
+    if (blur) film = motionBlur(convertToTexture(film), velocity.xy.mul(vec2(0.5, -0.5)).mul(0.5), 8);
     const kept = convertToTexture(film), halo = bloom(kept, 0.38, 0.8, 0.85); this.halo = halo;
     this.pipeline = new RenderPipeline(this.renderer); this.pipeline.outputColorTransform = false;
     this.pipeline.outputNode = Fn(() => {

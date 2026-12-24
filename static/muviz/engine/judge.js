@@ -12,8 +12,11 @@ export function measure(pixels, width = LOOK.width, height = LOOK.height) {
   let black = 0; for (const v of L) if (v < 0.025) black++;
   return { mirror: all > 1e-6 ? same / all : 1, spread: at(0.95) - at(0.05), bare: bare / tiles, black: black / L.length, bright: mean };
 }
-/** What is wrong with a picture; an empty list when nothing is. dark: this step of the story is meant to be dark. */
-export function faults(m, { dark = false } = {}) {
-  const out = []; if (m.black > (dark ? 0.6 : 0.35)) out.push('black'); if (m.bare > (dark ? 0.55 : 0.36)) out.push('empty'); if (m.mirror > 0.7) out.push('mirrored'); if (m.spread < (dark ? 0.12 : 0.2)) out.push('flat'); if (m.bright > 0.8) out.push('washed out');
+/** What is wrong with a picture; an empty list when nothing is. dark: this step of the story is meant to be dark.
+    hero: { alone, seen }, the shares of the picture that it would fill with nothing in front of it, and that it really fills. */
+export function faults(m, { dark = false, hero = null } = {}) {
+  const out = []; if (hero) { if (hero.alone < 0.0012) out.push('no hero'); else if (hero.seen < hero.alone * 0.8) out.push('hidden'); else if (hero.seen > 0.7) out.push('too close'); } if (m.black > (dark ? 0.6 : 0.35)) out.push('black'); if (m.bare > (dark ? 0.55 : 0.36)) out.push('empty'); if (m.mirror > 0.7) out.push('mirrored'); if (m.spread < (dark ? 0.12 : 0.2)) out.push('flat'); if (m.bright > 0.8) out.push('washed out');
   return out;
 }
+/** One number for choosing between places that all have something wrong: less is better. Not seeing the hero is worse than anything else. */
+export const blame = (list, hero) => list.reduce((n, f) => n + ({ 'no hero': 4, hidden: 3, 'too close': 2 }[f] ?? 1), 0) + (hero?.alone ? 1 - Math.min(1, hero.seen / hero.alone) : 0);

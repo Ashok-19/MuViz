@@ -12,8 +12,8 @@ import { dress as dressSheets } from './flyers.js';
 
 const { TSL, Mesh, Matrix4, Vector3, Quaternion, Euler } = THREE, { uniform, vec3, vec4, sin, mrt, positionLocal, varying } = TSL;
 
-/** Speed in the picture, for motion blur, from where a corner is and where it was. */
-const velocity = (film, model, modelWas, p, was) => { const a = varying(film.now.mul(model.mul(vec4(p, 1)))), b = varying(film.before.mul(modelWas.mul(vec4(was, 1)))); return mrt({ velocity: vec4(a.xy.div(a.w).sub(b.xy.div(b.w)), 0, 1) }); };
+/** Speed in the picture, for motion blur, from where a corner is and where it was. The third number says: this is the hero (for the judge). */
+const velocity = (film, model, modelWas, p, was) => { const a = varying(film.now.mul(model.mul(vec4(p, 1)))), b = varying(film.before.mul(modelWas.mul(vec4(was, 1)))); return mrt({ velocity: vec4(a.xy.div(a.w).sub(b.xy.div(b.w)), 1, 1) }); };
 
 /** What every single body with one place and one direction shares. */
 class Body {

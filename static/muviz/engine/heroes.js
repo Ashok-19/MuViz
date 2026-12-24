@@ -19,7 +19,7 @@ const HEROES = {
   cloth: { make: flyers.cloth, moves: 'sheets', size: 14, back: 4, pace: [2.5, 9], lift: 0.7, aisle: 20 },
   masks: { make: flyers.dancer, moves: 'sheets', size: 10, pace: [1.5, 5], lift: 0.5, aisle: 17 },
   letters: { make: flyers.pages, moves: 'sheets', size: 14, back: 7, pace: [2.5, 9], lift: 0.7, aisle: 20 },
-  lantern: { make: flyers.lantern, moves: 'sheets', size: 7, pace: [1.5, 5], lift: 0.7, aisle: 17 },
+  lantern: { make: flyers.lantern, moves: 'sheets', size: 10, pace: [1.5, 5], lift: 0.7, aisle: 17 },
   bird: { make: flyers.bird, moves: 'sheets', size: 11, pace: [4, 10], lift: 1, aisle: 22 },
   wolf: { make: flyers.wolf, moves: 'sheets', size: 11, back: 1.5, pace: [3, 9], lift: 0, stand: 3.4, aisle: 15 },
 };

@@ -16,12 +16,13 @@
    | Radeon built into the processor | 13 a second | 28 to 31, drawn at 70% size |
 
    What did it: light beams and lamp glow are drawn at half size (`draw/film.js`), and `draw/pace.js` holds an even rhythm and draws fewer points only when it must. WebGPU and WebGL 2 are equally fast; the card decides. Chrome on Linux picks the slow one of two cards by itself. `taau` was tried and dropped: thin lights got torn edges.
-2. **The judge is written but not connected** (`engine/judge.js`; `Operator.again(i)` finds another place for a shot). Before the film begins, look at a small picture of every shot and send bad ones back.
+2. **The judge: connected.** `draw/rushes.js` draws three small pictures of every shot before the film begins, asks `judge.js` (can the hero be seen? black, empty, flat, mirrored?) and has bad ones done again by `Operator.again(i)`. It takes about 10 seconds on the RTX 3050, 12 at most. Still open: do it while the first shots already play; "mirrored" is what most often stays.
 3. **The great moment is only light so far.** The treatment says what happens ("a wave as tall as a house", "the hero becomes what it was looking for"); nothing shows it yet. The same goes for the motif, and for how the drums and the voice move things.
-4. **Heroes are built but not on the stage: every song still gets the whale.** `world.js` must choose by `treatment.cast.hero`, and `draw/stage.js` must draw what it gets.
+4. **Heroes: eleven can play.** `heroes.js` says who, how fast, how high and how the camera takes them; `draw/actor.js` moves them with the music. The director only casts those (`can: READY`).
    - `grow/machines.js`: `car`, `train` (with `track`), `walker` (the director's `machine`), `drum`. Rigid parts moved by bones: `pose(machine, { time, distance, strikes })`, `posed`, `lightsAt`, and `dress(machine, { THREE, noiseAt, matter })` for the look.
    - `grow/flyers.js`: `cloth`, `dancer` (the director's `masks`), `pages` (the director's `letters`), `lantern`, `bird`, `wolf`. `hero.move(t, cue)` is a pure function of time; `cue` carries path, beat, energy and wind. `draw/flyers.js` has their look: `dress(made, { film, sun, sunLight, age })`.
-   - They were stopped before their last polish. Known: in the cloth's loop, the dancer's limbs, the ball of pages, the wolf's locks and the bird's feathers a frame can flip for a moment (a visible pop). Look for it in slow motion first.
+   - The short pops are gone (`tests/grow-heroes.test.mjs` watches for them): frames were built on "up", which turns over in a loop or a leap. Build them on something that moves with the body.
+   - Those on the ground get a level road (`land` in `grow/ground.js`), the train its rails.
    - Still missing: boat, kite, moth, falling star (`comet`), glass crown, seed, bell.
 5. **Places:** only the drowned city is really finished. `air.js` has first values for the eight other grounds; they need their own things to stand on them (trees, dunes, ice, towers of a dry city, clouds).
 6. **Words in the world** (rules in `design-system.md`): solid letters in the scene, lit as they are sung. Not started.

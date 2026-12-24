@@ -18,9 +18,10 @@ const MOVES = {
 };
 
 export class Operator {
-  /** way: where the hero goes. shots: from the director. hero: { size, rise, back }, see heroes.js. solids: upright cylinders { x, z, radius, top }. ground(x, z). */
-  constructor({ way, shots, hero, solids, ground, seed }) {
-    Object.assign(this, { way, hero: hero.size, rise: hero.rise, back: hero.back, ground, seed }); this.grid = new Map();
+  /** way: where the hero goes. shots: from the director. hero: { size, rise, back }, see heroes.js. sight: metres after
+      which the hero is lost, in the air or in the size of the picture. solids: upright cylinders { x, z, radius, top }. ground(x, z). */
+  constructor({ way, shots, hero, solids, ground, seed, sight = Infinity }) {
+    Object.assign(this, { sight, way, hero: hero.size, rise: hero.rise, back: hero.back, ground, seed }); this.grid = new Map();
     for (const s of solids) for (let i = Math.floor((s.x - s.radius) / 40); i <= Math.floor((s.x + s.radius) / 40); i++) for (let j = Math.floor((s.z - s.radius) / 40); j <= Math.floor((s.z + s.radius) / 40); j++) { const k = i + ':' + j; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(s); }
     this.solids = solids; let last = null; this.shots = shots.map((shot, i) => (last = this.stand(shot, dice(seed * 131 + i * 977), last)));
   }
@@ -38,7 +39,7 @@ export class Operator {
     const [away, fov] = SIZES[shot.size], how = MOVES[shot.move] || MOVES.hold; let best = null, top = -Infinity;
     // When no place at the wished distance is any good, step closer and look again.
     for (const nearer of [1, 0.7, 0.45]) { if (top > -0.4) break; for (let k = 0; k < 60; k++) {
-      const c = { ...shot, how, fov: fov * r.in(0.92, 1.08), far: away * this.hero * nearer * r.in(0.8, 1.25), side: r.side(), around: r.in(...how.around), up: r.in(...how.up), aside: r.in(0.12, 0.3) * (shot.heroSide === 'left' ? 1 : -1), roll: r.in(-0.03, 0.03), luck: r.int(0, 9999) }; let s = 0.6 * r();
+      const c = { ...shot, how, fov: fov * r.in(0.92, 1.08), far: Math.min(away * this.hero * nearer * r.in(0.8, 1.25), this.sight / Math.max(1, ...(how.out || []))), side: r.side(), around: r.in(...how.around), up: r.in(...how.up), aside: r.in(0.12, 0.3) * (shot.heroSide === 'left' ? 1 : -1), roll: r.in(-0.03, 0.03), luck: r.int(0, 9999) }; let s = 0.6 * r();
       for (const u of [0.02, 0.35, 0.7, 0.98]) {
         const v = this.look(c, mix(shot.from, shot.to, u)), H = this.middle(this.way.at(mix(shot.from, shot.to, u))), floor = this.ground(v.p[0], v.p[2]);
         if (v.p[1] < floor + 1.2) s -= 4; if (this.inside(v.p, 2.5)) s -= 9; if (this.blocked(v.p, H)) s -= 3;

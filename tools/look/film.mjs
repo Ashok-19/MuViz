@@ -1,5 +1,5 @@
 // Films moments of a real song with the engine:
-//   node tools/look/film.mjs <song.mp3> <out folder> --at 12,60,170 [--title "..."] [--lyrics file.lrc] [--size 960x540] [--frames 8] [--name x] [--others casts.json] [--hero car]
+//   node tools/look/film.mjs <song.mp3> <out folder> --at 12,60,170 [--title "..."] [--lyrics file.lrc] [--size 960x540] [--frames 8] [--name x] [--others casts.json] [--hero car] [--judge yes]
 //   --speed 30,93,176 measures how long pictures take there instead
 // What was read from the song is kept in the out folder, so that a second run starts at once.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFileSync } from 'node:child_process'; import v8 from 'node:v8';
@@ -19,6 +19,7 @@ const pack = (o) => (ArrayBuffer.isView(o) ? { $: o.constructor.name, d: Buffer.
 const { page, problems, close } = await open(), t0 = Date.now(); void slim;
 try {
   await page.evaluate(async (o) => { const { Reel } = await import('/tools/look/reel.js'); window.reel = await Reel.make(o); }, { map: pack(map), treatment, laws, seed, width, height, without: arg('without', '').split(',').filter(Boolean) }); console.log('built in', ((Date.now() - t0) / 1000).toFixed(1) + 's', JSON.stringify(await page.evaluate(() => window.reel.facts)));
+  if (arg('judge')) { const { left, ...r } = await page.evaluate(() => window.reel.judge()); console.log('judge', JSON.stringify(r), 'still wrong:', left.map((l) => `${l.from}s ${l.wrong.join('+')}`).join(', ') || 'nothing'); }
   const clip = arg('clip', ''); // from-to in seconds: a moving picture with the song's own sound
   if (clip) {
     const [a, b] = clip.split('-').map(Number), fps = +arg('fps', 24), file = path.join(out, `${name}.mp4`), { spawn } = await import('node:child_process'), start = Date.now(), ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-', '-ss', String(a), '-t', String(b - a), '-i', song, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-crf', '16', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', file], { stdio: ['pipe', 'inherit', 'inherit'] });

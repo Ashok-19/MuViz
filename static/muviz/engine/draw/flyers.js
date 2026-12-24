@@ -250,7 +250,7 @@ export function dress(made, { film = null, sun = [0.4, 0.7, 0.45], sunLight = 1,
     const m = new MeshStandardNodeMaterial({ side: DoubleSide }); LOOKS[sheet.look](m, u);
     if (film) {
       const a = varying(film.now.mul(modelWorldMatrix.mul(vec4(positionGeometry, 1)))), b = varying(film.before.mul(modelWorldMatrix.mul(vec4(attribute('before', 'vec3'), 1))));
-      m.mrtNode = mrt({ velocity: vec4(a.xy.div(a.w).sub(b.xy.div(b.w)), 0, 1) });
+      m.mrtNode = mrt({ velocity: vec4(a.xy.div(a.w).sub(b.xy.div(b.w)), 1, 1) });
     }
     const mesh = new Mesh(g, m), solid = !SHADOWLESS.has(sheet.look); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = solid; mesh.name = sheet.name; group.add(mesh); return mesh;
   });

@@ -1,5 +1,5 @@
 // Runs the engine in the test browser and develops single pictures from any moment of a song.
-import { WebGPURenderer, PerspectiveCamera } from '/static/muviz/vendor/three.js'; import { SongEar } from '/static/muviz/listen.js'; import { Film } from '/static/muviz/engine/draw/film.js'; import { Stage } from '/static/muviz/engine/draw/stage.js'; import { buildWorld } from '/static/muviz/engine/world.js'; import { develop } from './studio.js';
+import { WebGPURenderer, PerspectiveCamera } from '/static/muviz/vendor/three.js'; import { SongEar } from '/static/muviz/listen.js'; import { Film } from '/static/muviz/engine/draw/film.js'; import { Stage } from '/static/muviz/engine/draw/stage.js'; import { buildWorld } from '/static/muviz/engine/world.js'; import { review } from '/static/muviz/engine/draw/rushes.js'; import { develop } from './studio.js';
 const TYPES = { Float32Array, Float64Array, Uint8Array, Int8Array, Uint16Array, Uint32Array, Int16Array, Int32Array }, unpack = (o) => (o && o.$ ? (() => { const s = atob(o.d), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return new TYPES[o.$](b.buffer); })() : Array.isArray(o) ? o.map(unpack) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, unpack(v)])) : o);
 export class Reel {
   static async make(o) {
@@ -14,6 +14,8 @@ export class Reel {
     const f = this.ear.update(t, dt), eye = this.world.operator.at(t); if (this.shotFrom !== eye.shot.from) { this.film.known = this.stage.heroSeen = false; this.shotFrom = eye.shot.from; } this.stage.update(t, eye, f); const pic = await develop(this.renderer, () => this.film.render(), this.width, this.height, 1);
     const o = new OffscreenCanvas(this.width, this.height); o.getContext('2d').putImageData(pic, 0, 0); const b = new Uint8Array(await (await o.convertToBlob({ type: 'image/jpeg', quality: 0.95 })).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s);
   }
+  /** The judge looks at every shot, as before a real film. */
+  judge() { return review(this); }
   /** How long pictures take around a moment: each one is waited for, so this is the whole cost, first in the processor and then in the graphics card. */
   async speed(t, frames) {
     const { device } = this.renderer.backend, all = [], own = []; this.stage.heroSeen = false; this.film.known = false;
