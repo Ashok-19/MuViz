@@ -7,6 +7,7 @@ import { lightAt } from '../air.js';
 import { geometryOf } from './shape.js';
 import { actor } from './actor.js';
 import { Letters } from './letters.js';
+import { Verse } from '../verse.js';
 
 const { mix: mix3, uniformArray, int, floor, cross, normalize, positionGeometry, normalGeometry, transformNormalToView, uniform, vec2, vec3, vec4, float, attribute, positionLocal, normalLocal, modelWorldMatrix, uv, mrt, sin, cos, fract, smoothstep, length, instancedBufferAttribute, cameraViewMatrix, cameraProjectionMatrix, varying, mod, exp } = TSL;
 
@@ -89,6 +90,8 @@ export class Stage {
     this.sun.color.setRGB(...a.sun); this.sun.intensity = a.strength * L.open; const under = this.world.ground === 'deep'; this.sky.color.setRGB(...a.top.map((v, i) => (under ? v : v + 0.9 * a.level[i]))); this.sky.groundColor.setRGB(...a.level); this.sky.intensity = a.sky * 2.2 * L.open; this.matter.glow.value = 7.5 * L.lamps * (1 + 0.35 * score.hit); this.dustGlow.value = 0.4 * L.open * (1 + 2.2 * score.hat); if (this.spark) set(this.spark, a.spark); set(this.matter.skyTop, a.top, L.open); set(this.matter.skyLevel, a.level, L.open); set(this.matter.sunColour, a.sun, L.open * (0.25 + a.disc)); this.matter.sunAt.value.copy(F.sunDir.value);
   }
 
+  /** Words that were found only after the film had begun. */
+  async write(lines) { const w = this.world; if (!lines.some((l) => l.w)) return; w.verse = new Verse(w.way.map, lines, { traits: w.traits, seed: w.seed }); const letters = new Letters(w, this.film); await letters.ready(); this.scene.add(...letters.objects); this.letters = letters; }
   /** Everything that has to be fetched before the first picture. */
   async ready() { await this.letters?.ready(); }
   /** eye: from the operator. music: what the song is doing now. */

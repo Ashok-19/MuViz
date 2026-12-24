@@ -11,9 +11,9 @@ const rows = (raw, numbers = 4) => { const wide = Math.round(raw.length / H); re
 
 /**
  * Looks at every shot and has the bad ones done again. Returns { seen, again, left }: pictures looked at, shots changed, shots that still have
- * something wrong. tries: places per shot. budget: milliseconds after which the rest is taken as it is.
+ * something wrong. tries: places per shot. step(share): told how far it has come. budget: milliseconds after which the rest is taken as it is.
  */
-export async function review({ renderer, film, stage, ear, tries = 5, budget = 12000 }) {
+export async function review({ renderer, film, stage, ear, tries = 5, budget = 12000, step = null }) {
   const { operator, arc } = stage.world, was = renderer.getSize(new Vector2()), sheet = new RenderTarget(W, H, { type: UnsignedByteType, format: RGBAFormat, colorSpace: NoColorSpace }), start = performance.now(), found = { seen: 0, again: 0, left: [] }, aspect = film.camera.aspect;
   const draw = () => { const out = renderer.getOutputRenderTarget(); renderer.setOutputRenderTarget(sheet); renderer.setRenderTarget(sheet); film.render(); renderer.setRenderTarget(null); renderer.setOutputRenderTarget(out); };
   /** The share of the picture that is hero. */
@@ -33,7 +33,7 @@ export async function review({ renderer, film, stage, ear, tries = 5, budget = 1
   renderer.setSize(W, H, false); film.camera.aspect = W / H;
   try {
     for (let i = 0; i < operator.shots.length; i++) {
-      let best = null; const first = operator.shots[i];
+      if (performance.now() - start > budget) break; step?.(i / operator.shots.length); let best = null; const first = operator.shots[i];
       for (let k = 0; k < tries; k++) {
         if (k && performance.now() - start > budget) break; if (k) operator.again(i); const shot = operator.shots[i], r = { shot, wrong: [], blame: 0 };
         for (const at of MOMENTS) { const one = await look(shot, at); r.wrong.push(...one.wrong); r.blame += one.blame; (r.light ??= []).push(one.bright); if (best && r.blame >= best.blame) break; } // no need to see more of a place that has lost already

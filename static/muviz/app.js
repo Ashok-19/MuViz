@@ -5,7 +5,7 @@ import { readTags, aacFromMp4, isMp4 } from './tags.js';
 import { parseLrc, lengthOf, drift, shift } from './lyrics.js';
 import * as store from './store.js';
 
-const $ = id => document.getElementById(id), body = document.body, server = body.dataset.server === '1', MAP_V = 4;
+const $ = id => document.getElementById(id), body = document.body, server = body.dataset.server === '1', MAP_V = 5;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(pointer: coarse)').matches;
 const audio = new Audio(); audio.preload = 'auto'; audio.playsInline = true;
 let ear = null, songs = [], now = null, map = null, token = 0, url = null, clock = 0, quietAt = 0, last = 0, lines = null, wake = null, ctx = null, tap = null;
@@ -32,16 +32,36 @@ function here() {
   if (handed) { const c = canvas.cloneNode(false); canvas.replaceWith(c); canvas = c; handed = false; touch(c); } post = null; canvas.width = seen[0]; canvas.height = seen[1];
   import('./painter.js').then(({ Painter }) => { painter = new Painter(canvas, opt, news); post = m => painter.on(m); if (now && body.classList.contains('playing')) stageShow(); }).catch(e => { console.warn('MuViz: no visuals.', e); say(sorry, null, null, 9000); });
 }
-function size() { const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(d, 1920 / Math.max(innerWidth, innerHeight)); seen = [Math.max(2, Math.round(innerWidth * k)), Math.max(2, Math.round(innerHeight * k))]; post?.({ size: seen }); drawShape(); }
+// The film: every song has one of its own, made in a thread of its own. Phones, reduced motion and songs that can't be read ahead keep the
+// painter above, and so does any computer on which the film can't be made.
+let film = null, cinema = !phone && !calm && !!window.Worker && !!canvas.transferControlToOffscreen;
+const send = m => { if (film) film.post(m); else post?.(m); };
+function closeFilm() { if (!film) return; film.work.terminate(); film.canvas.remove(); film = null; }
+/** Resolves to what was made of the song, or to null when this computer can't do it. */
+function openFilm(song) {
+  closeFilm(); return new Promise(res => {
+    const c = el('canvas', 'film'); c.setAttribute('aria-hidden', 'true'); c.width = seen[0]; c.height = seen[1]; c.style.visibility = 'hidden'; canvas.after(c); let me = null, timer = 0;
+    const end = (v, why) => { clearTimeout(timer); if (!v && film === me) { console.warn('MuViz: no film for this song.', why || ''); closeFilm(); } res(v); };
+    try {
+      const work = new Worker(new URL('./film.js', import.meta.url), { type: 'module' }), off = c.transferControlToOffscreen(); me = film = { work, canvas: c, post: m => work.postMessage(m) }; timer = setTimeout(() => end(null, 'it took too long'), 75000);
+      work.onerror = e => end(null, e.message); work.onmessage = ({ data: m }) => {
+        if (film !== me) return; if (m.step) step(m.step, m.share); if (m.pace) body.dataset.pace = `${m.pace.rate} a second, ${m.pace.width} x ${m.pace.height}, ${m.pace.by}`; if (m.film) { c.style.visibility = ''; touch(c); filming = true; end(m.film); }
+        // Once it has begun, the other painter takes over in the middle of the song.
+        if (m.broken || m.slow) { const begun = filming; if (/no graphics card|too slow/.test(m.broken || 'too slow')) cinema = false; end(null, m.broken || 'too slow'); if (begun && now) { filming = false; stageShow(); } }
+      }; work.postMessage({ canvas: off, song }, [off]);
+    } catch (e) { end(null, e); }
+  });
+}
+function size() { const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(d, 1920 / Math.max(innerWidth, innerHeight)); seen = [Math.max(2, Math.round(innerWidth * k)), Math.max(2, Math.round(innerHeight * k))]; post?.({ size: seen }); film?.post({ size: seen }); drawShape(); }
 
 function frame(ts) {
   requestAnimationFrame(frame); const ms = ts - last; if (ms < 10) return; last = ts; if (document.hidden) return; // 60 to 90 pictures a second are plenty
   const dt = Math.min(.1, Math.max(.001, ms / 1000)), live = !!now && body.classList.contains('playing');
   // currentTime moves in steps on some devices, so run our own clock and lean on it.
   if (live) { const t = audio.currentTime; if (!audio.paused) clock += dt; const e = t - clock; clock = Math.abs(e) > .18 ? t : clock + e * .08; }
-  if (post) {
+  if (film ? filming : post) {
     const paused = live && audio.paused, m = { now: { clock, live, paused, near: live && map ? Math.min(1, Math.max(0, (map.duration - clock) / 1.6)) : 1 } };
-    if (live && ear) { ear.update(clock, paused ? .001 : dt); m.heard = { f: ear.f, bands: ear.bands, lines: ear.lines, now: ear.now, frac: ear.frac }; } post(m); painter?.paint(ts);
+    if (live && ear && !film) { ear.update(clock, paused ? .001 : dt); m.heard = { f: ear.f, bands: ear.bands, lines: ear.lines, now: ear.now, frac: ear.frac }; } send(m); if (!film) painter?.paint(ts);
   }
   if (live) { if (!body.classList.contains('quiet')) paintSeek(); if (lines && !filming) sing(); if (quietAt && ts > quietAt && !audio.paused && !seeking) { body.classList.add('quiet'); quietAt = 0; } }
 }
@@ -60,7 +80,7 @@ function list() {
     ul.append(li);
   }
 }
-let gone = null; const bury = () => { if (gone) { clearTimeout(gone.timer); store.del(gone.s.id); spots.del(gone.s.id); gone = null; } };
+let gone = null; const bury = () => { if (gone) { clearTimeout(gone.timer); store.del(gone.s.id); store.del('film|' + gone.s.id); spots.del(gone.s.id); casts.del(gone.s.id); gone = null; } };
 function remove(s) { bury(); const i = songs.indexOf(s); songs.splice(i, 1); list(); gone = { s, timer: setTimeout(bury, 6000) }; say('Removed', 'Undo', () => { if (gone?.s !== s) return; clearTimeout(gone.timer); gone = null; songs.splice(i, 0, s); list(); }, 5800); }
 addEventListener('pagehide', bury);
 
@@ -86,6 +106,7 @@ const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEARKwAAIhYA
 function unlock() { if (awake || !audio.paused) return; try { audio.src = SILENCE; const p = audio.play(); p?.then(() => { awake = true; }).catch(() => {}); } catch { /* the Play button covers this */ } }
 
 function loading(title, p, text = 'Listening to the whole song first') { body.classList.remove('playing', 'quiet'); body.classList.add('loading'); const w = $('wait'); w.querySelector('b').textContent = title; w.querySelector('p').textContent = text; $('start').hidden = true; w.querySelector('.bar').hidden = false; w.querySelector('.bar i').style.transform = `scaleX(${p})`; }
+const step = (text, p) => { if (!body.classList.contains('loading')) return; document.querySelector('#wait p').textContent = text; progress(p); };
 const progress = p => { document.querySelector('#wait .bar i').style.transform = `scaleX(${p})`; };
 
 async function decode(buf) {
@@ -113,16 +134,21 @@ async function hues(s) {
 
 // A song's world grows out of its sound, its words and its cover, and it is the same world every time you play it, each time in another light.
 // The choices behind the other songs' worlds are passed along, so that a new one can keep away from all of them.
-let again = 0; const spots = store.memo('muviz-worlds', 200);
-function stageShow() {
-  const s = now, genes = spots.get(s.id), others = spots.all().filter(([id]) => id !== s.id).slice(-30).map(([, v]) => v); ear = map ? null : new LiveEar(tap, ctx.sampleRate); if (!post) return Promise.resolve();
+let again = 0; const spots = store.memo('muviz-worlds', 200), casts = store.memo('muviz-casts', 200);
+async function stageShow() {
+  const s = now; if (map && cinema) {
+    post?.({ now: { clock: 0, live: false, paused: true, near: 1, hidden: true } }); // the other painter rests
+    const made = await openFilm({ map, info: { title: s.title, artist: s.artist, again, recipe: await store.get('maps', 'film|' + s.id), others: casts.all().filter(([id]) => id !== s.id).slice(-12).map(([, v]) => v) }, words: { lines: found, on: singing } }); if (now !== s) { closeFilm(); return; }
+    if (made) { casts.set(s.id, made.recipe.treatment.cast); if (!again) store.put('maps', 'film|' + s.id, made.recipe); return; }
+  }
+  closeFilm(); const genes = spots.get(s.id), others = spots.all().filter(([id]) => id !== s.id).slice(-30).map(([, v]) => v); ear = map ? null : new LiveEar(tap, ctx.sampleRate); if (!post) return;
   const done = new Promise(res => { made = v => { made = null; if (v && now === s) spots.set(s.id, v.genes); res(); }; setTimeout(res, 9000); });
-  post({ song: { map, info: { title: s.title, artist: s.artist, genre: s.genre, hues: s.hues, words: (s.lrc || []).map(l => l.w).join(' '), theme: (s.plays || 0) + again, genes, others }, words: { lines: found, on: singing } } }); return done;
+  post({ song: { map, info: { title: s.title, artist: s.artist, genre: s.genre, hues: s.hues, words: (s.lrc || []).map(l => l.w).join(' '), theme: (s.plays || 0) + again, genes, others }, words: { lines: found, on: singing } } }); await done;
 }
 
 async function play(s, buf) {
   const me = ++token; unlock(); ctx?.resume?.(); if (awake) audio.pause(); lines = null; tell('look'); $('words').className = ''; $('title').className = '';
-  now = null; map = null; ear = null; found = null; again = 0; filming = false; post?.({ idle: 'wait' }); loading(s.title, .04); const heard = words(s);
+  now = null; map = null; ear = null; found = null; again = 0; filming = false; closeFilm(); post?.({ idle: 'wait' }); loading(s.title, .04); const heard = words(s);
   let file; try {
     if (s.remote) { file = await store.get('files', s.id); if (!file) { const r = await fetch(s.url); if (!r.ok) throw new Error('gone'); file = await r.blob(); store.put('files', s.id, file); } } else file = await store.get('files', s.id);
     if (!file) throw new Error('gone');
@@ -133,7 +159,10 @@ async function play(s, buf) {
     m = await study(ab); store.put('maps', s.id, { k: MAP_V, m });
   } catch (e) { console.warn('MuViz: playing without reading ahead.', e); m = null; }
   if (me !== token) return; s.hues ??= await hues(s); await Promise.race([heard, new Promise(r => setTimeout(r, 1500))]); if (me !== token) return;
-  if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(file); map = m; now = s; if (m) { const met = Math.abs((s.duration || 0) - m.duration) < 3; s.duration = m.duration; if (found) fit(s); else if (!met && server) { await Promise.race([words(s, true), new Promise(r => setTimeout(r, 2500))]); if (me !== token) return; } } else if (!found) heard.then(() => { if (me === token && !found) tell('none'); });
+  if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(file); map = m; now = s; if (m) { const met = Math.abs((s.duration || 0) - m.duration) < 3; s.duration = m.duration;
+    // The first question was asked by name alone. Now that the length is known, the words of just this recording are better than those of another.
+    if (!met && server && !(found && Math.abs((s.lrcLength || 0) - m.duration) < 1.6)) { const was = [s.lrc, s.lrcLength]; delete s.lrc; delete s.lrcLength; delete s.off; found = null; await Promise.race([words(s, true), new Promise(r => setTimeout(r, 4000))]); if (me !== token) return; if (!s.lrc && was[0]) { Object.defineProperty(s, 'lrc', { value: was[0], configurable: true }); Object.defineProperty(s, 'lrcLength', { value: was[1], configurable: true }); found = s.lrc; tell('have'); } }
+    if (found && s.off === undefined) fit(s); } else if (!found) heard.then(() => { if (me === token && !found) tell('none'); });
   audio.src = url; if (!m && !listenLive()) { unplayable(s); return; }
   clock = 0; progress(1); await stageShow(); if (me !== token) return;
   try { await audio.play(); if (me === token) began(); } catch (e) {
@@ -151,7 +180,7 @@ function began() {
   if (state === 'look' && !server) tell('none'); $('next').hidden = songs.length < 2; document.title = s.title + (s.artist ? ` · ${s.artist}` : ''); drawShape(); keepAwake(); if (found) offer();
   if ('mediaSession' in navigator) { const a = coverUrl(s); navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, artwork: a ? [{ src: a }] : [] }); }
 }
-function stop() { token++; audio.pause(); now = null; map = null; lines = null; clock = 0; ear = null; filming = false; made?.(null); body.classList.remove('playing', 'loading', 'quiet'); $('title').className = $('words').className = ''; post?.({ idle: 'home' }); document.title = 'MuViz'; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); wake?.release?.().catch(() => {}); wake = null; list(); }
+function stop() { token++; audio.pause(); now = null; map = null; lines = null; clock = 0; ear = null; filming = false; made?.(null); closeFilm(); body.classList.remove('playing', 'loading', 'quiet'); $('title').className = $('words').className = ''; post?.({ idle: 'home' }); document.title = 'MuViz'; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); wake?.release?.().catch(() => {}); wake = null; list(); }
 function next() { const i = songs.indexOf(now); if (songs.length > 1 && i >= 0) play(songs[(i + 1) % songs.length]); else stop(); }
 let waking = false;
 async function keepAwake() { if (waking || (wake && !wake.released) || !navigator.wakeLock) return; waking = true; try { const w = await navigator.wakeLock.request('screen'); if (now) wake = w; else w.release(); } catch { wake = null; } waking = false; }
@@ -172,10 +201,10 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && body.classList.contains('loading')) { stop(); return; }
   if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey || !now) return; const k = e.key.toLowerCase();
   if (k === ' ' && e.target.tagName === 'BUTTON') return; const jump = d => { audio.currentTime = Math.max(0, Math.min((audio.duration || 1e9) - .2, audio.currentTime + d)); stir(); };
-  const act = { ' ': toggle, k: toggle, arrowright: () => jump(5), arrowleft: () => jump(-5), arrowup: () => { audio.volume = Math.min(1, audio.volume + .06); }, arrowdown: () => { audio.volume = Math.max(0, audio.volume - .06); }, f: () => FS && full(), m: () => { audio.muted = !audio.muted; }, l: () => $('lyrics').click(), n: () => { again++; stageShow(); }, escape: () => { if (!document.fullscreenElement) stop(); } }[k]; if (act) { e.preventDefault(); act(); }
+  const act = { ' ': toggle, k: toggle, arrowright: () => jump(5), arrowleft: () => jump(-5), arrowup: () => { audio.volume = Math.min(1, audio.volume + .06); }, arrowdown: () => { audio.volume = Math.max(0, audio.volume - .06); }, f: () => FS && full(), m: () => { audio.muted = !audio.muted; }, l: () => $('lyrics').click(), n: () => { again++; if (film) { const t = clock; audio.pause(); body.classList.add('loading'); step('Making another film', 0); stageShow().then(() => { body.classList.remove('loading'); audio.currentTime = t; audio.play().catch(() => {}); }); } else stageShow(); }, escape: () => { if (!document.fullscreenElement) stop(); } }[k]; if (act) { e.preventDefault(); act(); }
 });
 if ('mediaSession' in navigator) for (const [a, f] of [['play', () => audio.play()], ['pause', () => audio.pause()], ['nexttrack', next], ['seekto', d => { audio.currentTime = d.seekTime; }]]) try { navigator.mediaSession.setActionHandler(a, f); } catch { /* not offered here */ }
-document.addEventListener('visibilitychange', () => { post?.({ now: { clock, live: !!now, paused: audio.paused, near: 1, hidden: document.hidden } }); if (!document.hidden) { last = performance.now(); if (now && !audio.paused) keepAwake(); } });
+document.addEventListener('visibilitychange', () => { send({ now: { clock, live: !!now, paused: audio.paused, near: 1, hidden: document.hidden } }); if (!document.hidden) { last = performance.now(); if (now && !audio.paused) keepAwake(); } });
 addEventListener('resize', size);
 
 // The song drawn as its own loudness, so you can see where the big moments are.
@@ -205,10 +234,10 @@ async function words(s, again = false) {
 // Another recording of the same song can start earlier or later: move the words to where the voice is.
 function fit(s) { if (!map || !s.lrc) return; if (s.off === undefined) { const d = drift(s.lrc, map, s.lrcLength); Object.defineProperty(s, 'off', { value: d.lost ? null : d.by, configurable: true }); } found = s.off === null ? null : shift(s.lrc, s.off); if (!found) { lines = null; tell('none'); } }
 // Words that arrive late join the world that is already there.
-function offer() { tell('have'); lines = singing ? found : null; post?.({ words: { lines: found, on: singing } }); }
+function offer() { tell('have'); lines = singing ? found : null; send({ words: { lines: found, on: singing } }); }
 $('lyrics').onclick = () => {
   if (state === 'look') { say('Still looking for this song’s lyrics.'); return; } if (state === 'none') { const s = now; say('No timed lyrics were found for this song.', server && s ? 'Look again' : null, () => { tell('look'); words(s, true); }, 5200); return; }
-  singing = !singing; pref.set('muviz-words', singing ? 'on' : 'off'); tell('have'); lines = singing ? found : null; post?.({ words: { on: singing } }); if (!lines) $('words').className = '';
+  singing = !singing; pref.set('muviz-words', singing ? 'on' : 'off'); tell('have'); lines = singing ? found : null; send({ words: { on: singing } }); if (!lines) $('words').className = '';
 };
 // Only used where the picture itself can't carry the words.
 function sing() { let i = -1; while (i + 1 < lines.length && lines[i + 1].t <= clock + .12) i++; const l = lines[i], w = $('words'), on = l && l.w && clock - l.t < 9; if (on && w.textContent !== l.w) w.textContent = l.w; w.className = on ? 'on' : ''; }

@@ -35,7 +35,7 @@ export function buildWorld({ map, treatment, laws, seed, lines = [], traits = {}
   for (const b of places.bridges) for (let k = 0; k <= 6; k++) solids.push({ x: b.x + Math.sin(b.turn) * 50 * b.long * k / 6, z: b.z + Math.cos(b.turn) * 50 * b.long * k / 6, radius: 7, low: b.y - 17, top: b.y + 9 });
   const air = airOf(treatment, laws), operator = new Operator({ way, shots: treatment.shots, hero, solids, ground: land.height, seed, sight: Math.min(0.8 / air.thick, 45 + 2 * hero.size) });
   const rails = hero.name === 'train' ? railsOf(way, (detail) => track(dice(seed * 7 + 400), laws, { length: RAIL, detail })) : null;
-  const lamps = place.lamps ? lampsOf(places, r, treatment.cast.ground === 'city' ? 0.75 : 0.4) : []; return { laws, seed, way, land, towers: places.towers, small: places.small, bridges: places.bridges, fish, place, ground: treatment.cast.ground, kits: { towers, small, bridges }, hero, rails, operator, lamps, arc, air, score: new Score(map, arc, way), verse: lines.some((l) => l.w) ? new Verse(map, lines, { traits, seed }) : null, thread: hero.lift > 0 };
+  const lamps = place.lamps ? lampsOf(places, r, treatment.cast.ground === 'city' ? 0.75 : 0.4) : []; return { laws, traits, seed, way, land, towers: places.towers, small: places.small, bridges: places.bridges, fish, place, ground: treatment.cast.ground, kits: { towers, small, bridges }, hero, rails, operator, lamps, arc, air, score: new Score(map, arc, way), verse: lines.some((l) => l.w) ? new Verse(map, lines, { traits, seed }) : null, thread: hero.lift > 0 };
 }
 
 /** How wide and how high a shape really is. The few parts that stick out furthest don't count; below: only up to this share of its height,

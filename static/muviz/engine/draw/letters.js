@@ -14,7 +14,7 @@ const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
 /** One line's worth of paper and of corners. There are a few of them, used in turn. */
 class Slot {
   constructor(film, look) {
-    const canvas = () => { const c = document.createElement('canvas'); c.width = WIDE; c.height = HIGH; return c; }, paper = (c) => { const t = new CanvasTexture(c); t.flipY = false; t.generateMipmaps = true; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.anisotropy = 8; return t; };
+    const canvas = () => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(WIDE, HIGH) : Object.assign(document.createElement('canvas'), { width: WIDE, height: HIGH })), paper = (c) => { const t = new CanvasTexture(c); t.flipY = false; t.generateMipmaps = true; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.anisotropy = 8; return t; };
     this.sharp = canvas(); this.soft = canvas(); this.sharpMap = paper(this.sharp); this.softMap = paper(this.soft); this.line = null;
     const n = WORDS * SLICES * 4, g = new BufferGeometry(), put = (name, size, moving = true) => { const a = new BufferAttribute(new Float32Array(n * size), size); if (moving) a.setUsage(DynamicDrawUsage); g.setAttribute(name, a); return a.array; };
     this.at = put('position', 3); this.was = put('before', 3); this.to = put('normal', 3); this.along = put('along', 4); this.uv = put('spot', 2); this.state = put('state', 4); const idx = []; for (let q = 0; q < WORDS * SLICES; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 3, q * 4, q * 4 + 3, q * 4 + 2); g.setIndex(idx);
@@ -37,7 +37,8 @@ class Slot {
     this.line = line; this.spots = new Map(); this.fresh = true; const x = this.sharp.getContext('2d'), y = this.soft.getContext('2d'), type = `${font === 'light' ? 500 : 700} ${EM}px "Film-${font}", "Noto Sans Tamil", "Nirmala UI", "Noto Sans Devanagari", system-ui, sans-serif`;
     x.clearRect(0, 0, WIDE, HIGH); y.clearRect(0, 0, WIDE, HIGH); x.font = type; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff'; let px = 0, py = 0; this.cells = [];
     for (const w of line.words) { const text = font === 'narrow' ? w.w.toUpperCase() : w.w, wide = Math.min(WIDE, Math.ceil(x.measureText(text).width) + PAD * 2), k = Math.min(1, (WIDE - PAD * 2) / Math.max(1, wide - PAD * 2)); if (px + wide > WIDE) { px = 0; py += CELL; } if (py + CELL > HIGH) break; x.save(); x.translate(px + PAD, py + BASE); x.scale(k, 1); x.fillText(text, 0, 0); x.restore(); this.cells.push({ x: px, y: py, w: wide }); px += wide; }
-    y.filter = 'blur(5px)'; y.drawImage(this.sharp, 0, 0); y.filter = 'none'; this.sharpMap.needsUpdate = this.softMap.needsUpdate = true;
+    // The soft copy. Where the browser can't blur, many faint copies around it do nearly the same.
+    if ('filter' in y) { y.filter = 'blur(5px)'; y.drawImage(this.sharp, 0, 0); y.filter = 'none'; } else { y.globalAlpha = 0.09; for (let q = 0; q < 24; q++) { const a = q * 2.4, d = 1.6 * Math.sqrt(q); y.drawImage(this.sharp, Math.cos(a) * d, Math.sin(a) * d); } y.globalAlpha = 1; } this.sharpMap.needsUpdate = this.softMap.needsUpdate = true;
     this.rows = rowsOf(this.cells.map((c) => (c.w - PAD * 2) / EM), { most: font === 'narrow' ? 9 : 12, lead: font === 'narrow' ? 1.12 : 1.32 });
   }
 }
