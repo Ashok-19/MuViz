@@ -15,8 +15,8 @@ A design for the part of MuViz that turns any song into its own world, with nobo
 
 | | Goal |
 |---|---|
-| Speed | 60 pictures a second at 1080p on a laptop; never below 70% resolution to get there |
-| Waiting | a world is ready within 10 s, while the song is being read |
+| Speed | **quality first:** a steady 30 pictures a second at 1080p with true motion blur, as in film (24); 60 where the graphics card has room. Never below 70% resolution |
+| Waiting | a world is ready within 30 s the first time a song is played (to be confirmed), sooner after that |
 | Privacy | the song never leaves the device; the engine works without a server |
 | Reach | any browser with WebGPU, and WebGL 2 as a fallback |
 
@@ -103,7 +103,19 @@ Five questions decide whether a treatment is kept:
 
 Heroes are things code can draw convincingly in real time: light, cloth, paper, water, birds, boats, trains, trees, stone, machines. Not faces.
 
-**What this can't give us:** those films were rendered slowly, with millions of light paths, and refined by artists. We draw 60 pictures a second in a browser. We can match their direction, not their realism.
+**How they are timed.** From five clips watched step by step:
+- The scarf catches on the horns half-way through (8 of 16 s). The other half is spent looking at what it means.
+- From a drop of dew to a whole city in one move of 23 s, without a cut that can be seen. The last 5 s only let you look.
+- The city under the ice stays almost black for 12 s, with one light to follow, before it opens. A person in a lit window then shows how large it is.
+- The falling station goes from orange to night blue; colour tells how deep it has fallen.
+- Around the broken machine trees grow while the frame stands still: a year in five seconds. Then two birds, close.
+
+So: **hold back, then give; and after the great moment, stay.**
+
+**What this can't give us:** those films were rendered slowly, with millions of light paths, and refined by artists. Fur, feathers and faces like that are out of reach in a browser. Their direction, depth, light and patience are not. We come closer by three choices:
+- **Time:** 30 pictures a second with motion blur give each picture twice as long as 60.
+- **Light worked out ahead:** what stands still gets its soft light and shade while the song loads, and keeps it.
+- **Detail where the camera looks:** the shots are planned before the world is built, so nothing is spent on what is never seen. Darkness and haze do the rest, as they do in those films.
 
 ## 4. Parts and data flow
 
