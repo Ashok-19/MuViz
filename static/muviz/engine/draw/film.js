@@ -1,0 +1,124 @@
+// The film: turns a scene into a picture. Light from many small lamps, the shade in corners, the air or water between things, focus,
+// movement, and the finish of a print. The scene itself only has to say what is where and what it is made of.
+//
+// The medium is what makes a place. Haze in a desert, cloud, deep water: all of it is one thing here, with a thickness, a colour that
+// it lets through, light falling in from above, and a glow around every lamp that is worked out exactly instead of being marched.
+import { TSL, RenderPipeline, Vector3, Vector4, Matrix4, UnsignedByteType, traa, ao, dof, motionBlur, bloom } from '../../vendor/three.js';
+import { noiseAt } from './noise.js';
+
+const {
+  pass, mrt, output, normalView, diffuseColor, roughness, metalness, uniform, uniformArray, Fn, vec2, vec3, vec4, float, uv, screenCoordinate, interleavedGradientNoise, positionWorld,
+  Loop, normalize, length, dot, cross, max, min, clamp, mix, smoothstep, exp, pow, abs, atan, texture, sqrt, sin, fract, acesFilmicToneMapping, sRGBTransferOETF, luminance, convertToTexture, step, sample, unpackRGBToNormal,
+} = TSL;
+
+export const LAMPS = 32;
+
+export class Film {
+  constructor(renderer, scene, camera, { focus = true, blur = true } = {}) {
+    this.renderer = renderer; this.camera = camera; this.wish = { focus, blur }; const c3 = (r, g, b) => uniform(new Vector3(r, g, b));
+    // The medium.
+    this.thick = uniform(0.011); this.lets = c3(0.55, 0.92, 1.0); // how thick per metre, and how far each colour gets in it
+    this.top = c3(0.10, 0.34, 0.46); this.level = c3(0.022, 0.085, 0.125); this.deep = c3(0.002, 0.008, 0.016);
+    this.fall = uniform(0.012); this.surface = uniform(180); // light fades by depth below the surface
+    this.sunDir = uniform(new Vector3(0.25, 0.9, 0.35).normalize()); this.sun = c3(0.55, 0.95, 1.0); this.shafts = uniform(0.9); this.back = uniform(0.34); this.halos = uniform(1); this.patches = uniform(0.6);
+    // The lamps: place and reach, colour and strength.
+    this.lampAt = uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), 'vec4'); this.lampColour = uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), 'vec4'); this.lamps = uniform(0, 'int');
+    // The print.
+    this.time = uniform(0); this.exposure = uniform(1); this.contrast = uniform(1.16); this.fade = uniform(1); this.grain = uniform(0.022); this.sharp = uniform(40); this.depthOfField = uniform(60); this.bokeh = uniform(2.2);
+    this.shadowTint = c3(0.86, 0.98, 1.1); this.lightTint = c3(1.05, 1.0, 0.94);
+    this.eye = uniform(new Vector3()); this.world = uniform(new Matrix4()); this.unproject = uniform(new Matrix4()); this.now = uniform(new Matrix4()); this.before = uniform(new Matrix4()); this.sunMatrix = uniform(new Matrix4()); if (scene) this.open(scene);
+  }
+  /** Point the camera at a scene. Done once, when a world is ready. */
+  open(scene, sun = null) { this.sunLamp = sun; this.build(scene, this.wish); }
+
+  /** How far a still point has moved in the picture since the last one. */
+  motion() { const a = this.now.mul(vec4(positionWorld, 1)), b = this.before.mul(vec4(positionWorld, 1)); return vec4(a.xy.div(a.w).sub(b.xy.div(b.w)), 0, 1); }
+
+  /** Light that hangs in the medium in a direction, seen from the eye: brighter above, dark below, and gathered around the sun. */
+  far(d, y) {
+    const up = d.y, sunny = pow(max(dot(d, this.sunDir), 0), 5), lost = exp(max(this.surface.sub(y), 0).mul(this.fall).negate());
+    const c = mix(this.level, this.top, pow(smoothstep(-0.02, 0.9, up), 1.35)), low = mix(c, this.deep, smoothstep(0.06, -0.5, up));
+    // Looking up through water: the surface, a moving net of light, brightest around the sun.
+    const high = max(this.surface.sub(y), 1), at = this.eye.xz.add(d.xz.mul(high.div(max(up, 0.05)))), ripple = noiseAt(vec3(at.x.mul(0.055), this.time.mul(0.22), at.y.mul(0.055))).r.sub(0.5).abs().mul(-5.5).add(1).clamp(0, 1), finer = noiseAt(vec3(at.x.mul(0.17), this.time.mul(0.4).add(7), at.y.mul(0.17))).g.sub(0.5).abs().mul(-5).add(1).clamp(0, 1);
+    const over = smoothstep(0.16, 0.7, up).mul(step(1, this.surface)).mul(pow(max(dot(d, this.sunDir), 0), 3).mul(1.5).add(0.18));
+    return low.mul(lost.mul(0.85).add(0.15)).add(this.sun.mul(sunny).mul(lost).mul(this.back)).add(this.sun.mul(ripple.pow(2).add(finer.pow(3).mul(0.5))).mul(over).mul(0.55));
+  }
+
+  /** Columns of light from above. They lie along the sun, and drift as the surface moves. */
+  columns(p) {
+    const s = this.sunDir, a = normalize(cross(s, vec3(0, 0, 1))), b = cross(s, a), q = vec2(dot(p, a), dot(p, b)).mul(0.021), t = this.time.mul(0.05);
+    const n = noiseAt(vec3(q.x.add(t), q.y, t.mul(1.7))).r.sub(0.5).mul(2);
+    return pow(clamp(n.mul(0.9).add(0.5), 0, 1), 3.2).mul(2.6).mul(exp(max(this.surface.sub(p.y), 0).mul(this.fall).negate()));
+  }
+
+  /** 1 where the main light reaches a point in the medium, 0 where something stands in between: this is what makes beams. */
+  shadowed(p) {
+    const s = this.sunLamp.shadow, q = this.sunMatrix.mul(vec4(p, 1)).xyz.toVar(), inside = step(abs(q.x.sub(0.5)), 0.495).mul(step(abs(q.y.sub(0.5)), 0.495)).mul(step(q.z, 0.999));
+    return mix(1, texture(s.map.depthTexture, vec2(q.x, q.y.oneMinus())).compare(q.z.sub(0.0015)).r, inside);
+  }
+
+  build(scene, { focus, blur }) {
+    const camera = this.camera, shot = pass(scene, camera); this.shot = shot;
+    shot.setMRT(mrt({ output, normal: vec4(normalView.mul(0.5).add(0.5), roughness), albedo: vec4(diffuseColor.rgb, metalness), velocity: this.motion() }));
+    for (const name of ['normal', 'albedo']) shot.getTexture(name).type = UnsignedByteType;
+    const seen = shot.getTextureNode('output'), depth = shot.getTextureNode('depth'), bent = shot.getTextureNode('normal'), body = shot.getTextureNode('albedo'), velocity = shot.getTextureNode('velocity');
+    const corners = ao(depth, sample((at) => unpackRGBToNormal(bent.sample(at))), camera); corners.resolutionScale = 0.5; corners.radius.value = 3.2; corners.thickness.value = 2; corners.scale.value = 1.25; corners.samples.value = 12; corners.useTemporalFiltering = true; this.corners = corners;
+    const shade = corners.getTextureNode();
+
+    const placeAt = (at, z) => { const v = this.unproject.mul(vec4(at.x.mul(2).sub(1), at.y.oneMinus().mul(2).sub(1), z, 1)); return this.world.mul(vec4(v.xyz.div(v.w), 1)).xyz; };
+    this.picture = Fn(() => {
+      const at = uv(), z = depth.sample(at).r.toVar(), P = placeAt(at, z).toVar(), ray = P.sub(this.eye).toVar(), dist = length(ray).toVar(), d = normalize(ray).toVar(), none = step(0.999999, z);
+      const n4 = bent.sample(at).toVar(), N = normalize(this.world.mul(vec4(n4.xyz.mul(2).sub(1), 0)).xyz).toVar(), rough = max(n4.w, 0.08).toVar(), b4 = body.sample(at).toVar(), base = b4.rgb, closed = shade.sample(at).r.toVar();
+      const c = seen.sample(at).rgb.mul(mix(0.25, 1, closed)).toVar(), glow = vec3(0).toVar(), noise = interleavedGradientNoise(screenCoordinate.xy.add(fract(this.time.mul(61)).mul(127)));
+      const reach = mix(dist, 900, none).toVar();
+      // Every lamp lights what is near it, and the medium around it.
+      Loop(this.lamps, ({ i }) => {
+        const L = this.lampAt.element(i), K = this.lampColour.element(i), to = L.xyz.sub(P).toVar(), l = max(length(to), 0.05).toVar(), dir = to.div(l), fall = clamp(l.div(L.w).pow(4).oneMinus(), 0, 1).pow(2).div(l.mul(l).add(0.6)).toVar();
+        const h = normalize(dir.sub(d)), nl = max(dot(N, dir), 0), a2 = rough.pow(4), dn = max(dot(N, h), 0).pow(2).mul(a2.sub(1)).add(1), shine = a2.div(dn.mul(dn).mul(3.1416)).mul(0.09).min(6);
+        const away = exp(l.mul(this.thick).negate().div(this.lets.max(0.05)));
+        c.addAssign(K.rgb.mul(K.w).mul(fall).mul(nl.mul(0.88).add(0.03)).mul(base.mul(b4.w.oneMinus()).add(mix(vec3(0.04), base, b4.w).mul(shine).mul(4))).mul(away).mul(none.oneMinus()).mul(closed.mul(0.6).add(0.4)));
+        // The exact sum of the light a ray passes on its way past a lamp.
+        const o = this.eye.sub(L.xyz), along = dot(o, d).negate().toVar(), miss = sqrt(max(dot(o, o).sub(along.mul(along)), 0.02)).toVar();
+        const sum = atan(reach.sub(along).div(miss)).add(atan(along.div(miss))).div(miss);
+        glow.addAssign(K.rgb.mul(K.w).mul(sum).mul(this.thick).mul(0.095).mul(L.w.div(44).pow(2.4).min(1.4)).mul(this.halos).mul(exp(length(o).mul(this.thick).negate().div(this.lets.max(0.05)))));
+      });
+      // The medium itself: columns of light in front of what we see, and everything far away sinking into it.
+      const steps = 20, light = float(0).toVar(), span = min(reach, 230).toVar(), hidden = this.sunLamp ? (p) => this.shadowed(p) : () => float(1);
+      Loop(steps, ({ i }) => { const k = float(i).add(noise).div(steps), t = k.mul(k).mul(span), q = this.eye.add(d.mul(t)).toVar(); light.addAssign(this.columns(q).add(0.16).mul(hidden(q)).mul(k.mul(2)).mul(exp(t.mul(this.thick).mul(-0.8)))); });
+      const patch = noiseAt(this.eye.add(d.mul(min(reach, 90))).mul(0.018).add(vec3(this.time.mul(0.02), 0, 0))).g.sub(0.5).mul(2).mul(this.patches).add(1);
+      const through = exp(reach.mul(this.thick).mul(patch).negate().div(this.lets)).mul(none.oneMinus());
+      const beam = this.sun.mul(light.div(steps)).mul(span.mul(this.thick)).mul(this.shafts).mul(pow(max(dot(d, this.sunDir), 0), 2).mul(1.5).add(0.30)).mul(0.17);
+      return vec4(c.mul(through).add(this.far(d, this.eye.y).mul(through.oneMinus())).add(beam).add(glow), 1);
+    })();
+
+    const steady = traa(convertToTexture(this.picture), depth, velocity, camera), viewZ = shot.getViewZNode(); this.steady = steady;
+    let film = steady; if (focus) film = dof(steady, viewZ, this.sharp, this.depthOfField, this.bokeh);
+    if (blur) film = motionBlur(convertToTexture(film), velocity.mul(vec2(0.5, -0.5)).mul(0.5), 8);
+    const kept = convertToTexture(film), halo = bloom(kept, 0.38, 0.8, 0.85); this.halo = halo;
+    this.pipeline = new RenderPipeline(this.renderer); this.pipeline.outputColorTransform = false;
+    this.pipeline.outputNode = Fn(() => {
+      const at = uv(), q = at.sub(0.5), edge = dot(q, q), split = q.mul(edge).mul(0.006);
+      const c = vec3(kept.sample(at.add(split)).r, kept.sample(at).g, kept.sample(at.sub(split)).b).add(halo.rgb.mul(vec3(1.06, 1, 0.94))).toVar();
+      c.mulAssign(this.exposure.mul(edge.mul(-0.75).add(1)));
+      const graded = acesFilmicToneMapping(c, float(1)).toVar(), l = luminance(graded).toVar();
+      graded.mulAssign(mix(this.shadowTint, this.lightTint, smoothstep(0.03, 0.55, l))); graded.assign(graded.sub(0.18).mul(this.contrast).add(0.18).max(0));
+      const g = fract(sin(dot(screenCoordinate.xy.add(fract(this.time.mul(7.13)).mul(311)), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
+      return vec4(sRGBTransferOETF(clamp(graded.add(g.mul(this.grain).mul(sqrt(l).mul(0.9).add(0.12))), 0, 1)).mul(this.fade), 1);
+    })();
+  }
+
+  /** lamps: [{ x, y, z, reach, r, g, b, strength }]. The ones that matter most to this picture are chosen here. */
+  light(lamps) {
+    const e = this.camera.position, f = new Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion), worth = (l) => { const x = l.x - e.x, y = l.y - e.y, z = l.z - e.z, d2 = x * x + y * y + z * z, ahead = (x * f.x + y * f.y + z * f.z) / Math.sqrt(d2 + 1e-6); return l.strength / (d2 + 60) * (ahead > -0.2 ? 1 : 0.15); };
+    const best = lamps.length > LAMPS ? lamps.map((l) => [worth(l), l]).sort((a, b) => b[0] - a[0]).slice(0, LAMPS).map((x) => x[1]) : lamps;
+    best.forEach((l, i) => { this.lampAt.array[i].set(l.x, l.y, l.z, l.reach); this.lampColour.array[i].set(l.r, l.g, l.b, l.strength); }); this.lamps.value = best.length;
+  }
+
+  /** One picture. */
+  render() {
+    const c = this.camera; c.updateMatrixWorld(); this.eye.value.copy(c.position); this.world.value.copy(c.matrixWorld); this.unproject.value.copy(c.projectionMatrixInverse);
+    this.before.value.copy(this.known ? this.now.value : this.now.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); this.now.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.known = true;
+    if (this.sunLamp) { const s = this.sunLamp.shadow; this.sunLamp.updateMatrixWorld(); s.updateMatrices(this.sunLamp); this.sunMatrix.value.copy(s.matrix); }
+    this.pipeline.render();
+  }
+}

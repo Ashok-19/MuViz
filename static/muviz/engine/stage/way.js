@@ -1,0 +1,26 @@
+// The way the hero travels: how fast, and where that leads. It is laid out for the whole song before the first picture, so that a
+// thing can stand exactly where a bar begins, and so that we know what will ever be seen.
+import { intensities } from '../../voyage/journey.js';
+import { clamp, mix, smooth, wander, even } from '../../voyage/maths.js';
+
+const RATE = 20; // steps per second of song
+
+export class Way {
+  /** pace: how fast the hero moves in the calmest and in the strongest part, metres per second. */
+  constructor(map, seed, { slow = 2.5, fast = 9, bend = 1, height = () => 0 } = {}) {
+    const n = Math.ceil((map.duration + 14) * RATE), force = intensities(map.sections), S = map.sections; this.map = map; this.count = n;
+    const curve = (name, t) => map.curves[name][clamp(Math.round(t * map.rate), 0, map.frames - 1)] || 0, speed = new Float32Array(n);
+    for (let i = 0, k = 0; i < n; i++) { const t = Math.min(i / RATE, map.duration); while (k + 1 < S.length && S[k + 1].start <= t) k++; speed[i] = mix(slow, fast, force[k]) * (0.8 + 0.4 * curve('slow', t)) * (1 - 0.4 * curve('tension', t)); }
+    const v = even(speed, RATE * 0.8);
+    for (const d of map.drops) for (let i = Math.max(0, Math.floor((d.t - 0.8) * RATE)); i < Math.min(n, (d.t + 6) * RATE); i++) { const x = i / RATE - d.t; v[i] *= x < 0 ? mix(1, 0.35, smooth(-0.8, -0.05, x)) : 1 + 1.3 * d.s * Math.exp(-x * 0.9); }
+    this.speed = even(v, 3); this.x = new Float64Array(n); this.y = new Float64Array(n); this.z = new Float64Array(n); this.turn = new Float32Array(n); let far = 0;
+    for (let i = 1; i < n; i++) { const step = this.speed[i] / RATE; far += step; const h = this.turn[i] = bend * (0.55 * wander(far / 260, seed) + 0.25 * wander(far / 90, seed + 5)); this.x[i] = this.x[i - 1] + Math.sin(h) * step; this.z[i] = this.z[i - 1] + Math.cos(h) * step; }
+    for (let i = 0; i < n; i++) this.y[i] = height(i / RATE, this.x[i], this.z[i]);
+    this.y = Float64Array.from(even(this.y, RATE * 1.5)); this.length = far;
+  }
+  sample(list, t) { const q = clamp(t * RATE, 0, this.count - 1.001), i = q | 0; return mix(list[i], list[i + 1], q - i); }
+  /** Where the hero is at a moment, and which way it looks. */
+  at(t) { return { x: this.sample(this.x, t), y: this.sample(this.y, t), z: this.sample(this.z, t), heading: this.sample(this.turn, t), speed: this.sample(this.speed, t) }; }
+  /** The nearest the way ever comes to a point, seen from above. */
+  distanceTo(x, z, step = 8) { let best = Infinity; for (let i = 0; i < this.count; i += step) { const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2; if (d < best) best = d; } return Math.sqrt(best); }
+}

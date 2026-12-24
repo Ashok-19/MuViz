@@ -1,0 +1,19 @@
+// The judge. Before the film begins it looks at a small picture of every shot and asks what an art director would ask first. A shot
+// that fails is sent back to the operator, who finds another place. The limits come from pictures that were directed by people
+// (docs/design-system.md).
+export const LOOK = { width: 96, height: 54 };
+
+/** pixels: rgba, 8 bits, one small picture. Measures it. */
+export function measure(pixels, width = LOOK.width, height = LOOK.height) {
+  const L = new Float32Array(width * height); let mean = 0; for (let i = 0; i < L.length; i++) { L[i] = (0.3 * pixels[i * 4] + 0.59 * pixels[i * 4 + 1] + 0.11 * pixels[i * 4 + 2]) / 255; mean += L[i] / L.length; }
+  let same = 0, all = 0; for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const a = L[y * width + x] - mean, b = L[y * width + width - 1 - x] - mean; same += a * b; all += a * a; }
+  const sorted = Float32Array.from(L).sort(), at = (q) => sorted[Math.floor(q * (sorted.length - 1))], tile = 6; let bare = 0, tiles = 0;
+  for (let y = 0; y + tile <= height; y += tile) for (let x = 0; x + tile <= width; x += tile) { let lo = 1, hi = 0; for (let j = 0; j < tile; j++) for (let i = 0; i < tile; i++) { const v = L[(y + j) * width + x + i]; if (v < lo) lo = v; if (v > hi) hi = v; } tiles++; if (hi - lo < 0.018) bare++; }
+  let black = 0; for (const v of L) if (v < 0.025) black++;
+  return { mirror: all > 1e-6 ? same / all : 1, spread: at(0.95) - at(0.05), bare: bare / tiles, black: black / L.length, bright: mean };
+}
+/** What is wrong with a picture; an empty list when nothing is. dark: this step of the story is meant to be dark. */
+export function faults(m, { dark = false } = {}) {
+  const out = []; if (m.black > (dark ? 0.6 : 0.35)) out.push('black'); if (m.bare > (dark ? 0.55 : 0.36)) out.push('empty'); if (m.mirror > 0.7) out.push('mirrored'); if (m.spread < (dark ? 0.12 : 0.2)) out.push('flat'); if (m.bright > 0.8) out.push('washed out');
+  return out;
+}
