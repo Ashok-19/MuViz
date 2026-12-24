@@ -1,5 +1,6 @@
 // Films moments of a real song with the engine:
 //   node tools/look/film.mjs <song.mp3> <out folder> --at 12,60,170 [--title "..."] [--lyrics file.lrc] [--size 960x540] [--frames 8] [--name x] [--others casts.json]
+//   --speed 30,93,176 measures how long pictures take there instead
 // What was read from the song is kept in the out folder, so that a second run starts at once.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFileSync } from 'node:child_process'; import v8 from 'node:v8';
 import { open, savePng } from './browser.mjs'; import { analyse } from '../../static/muviz/analyse.js'; import { measure } from '../../static/muviz/engine/measures.js'; import { readWords } from '../../static/muviz/engine/words.js'; import { understand } from '../../static/muviz/engine/understand.js'; import { direct } from '../../static/muviz/engine/director.js'; import { lawsOf } from '../../static/muviz/engine/laws.js'; import { parseLrc } from '../../static/muviz/lyrics.js'; import { fingerprint } from '../../static/muviz/voyage/journey.js';
@@ -23,6 +24,9 @@ try {
     const [a, b] = clip.split('-').map(Number), fps = +arg('fps', 24), file = path.join(out, `${name}.mp4`), { spawn } = await import('node:child_process'), start = Date.now(), ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-', '-ss', String(a), '-t', String(b - a), '-i', song, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-crf', '16', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', file], { stdio: ['pipe', 'inherit', 'inherit'] });
     await page.evaluate((t) => window.reel.start(t), a); for (let i = 0; i < (b - a) * fps; i++) { const j = await page.evaluate(([t, d]) => window.reel.next(t, d), [a + i / fps, 1 / fps]); if (!ff.stdin.write(Buffer.from(j, 'base64'))) await new Promise((ok) => ff.stdin.once('drain', ok)); if (i % 24 === 23) console.log(`${i + 1} pictures, ${((Date.now() - start) / 1000 / (i + 1)).toFixed(2)}s each`); }
     ff.stdin.end(); await new Promise((ok) => ff.on('close', ok)); console.log('wrote', file);
+  } else if (arg('speed')) {
+    console.log(await page.evaluate(async () => { const { vendor, architecture, description } = (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.info ?? {}; return `${vendor} ${architecture} ${description}`; }));
+    for (const t of arg('speed').split(',').map(Number)) { const r = await page.evaluate(([t, n]) => window.reel.speed(t, n), [t, +arg('frames', 60)]); console.log(`${t}s`.padEnd(6), `${(1000 / r.ms).toFixed(1)} pictures a second |`, JSON.stringify(r)); }
   } else for (const t of at) { const s = Date.now(), r = await page.evaluate(([t, n]) => window.reel.at(t, n), [t, +arg('frames', 8)]); savePng(path.join(out, `${name}-${String(t).padStart(3, '0')}.png`), r.png); console.log(t + 's', r.shot.size, r.shot.move, '|', r.triangles, 'triangles |', ((Date.now() - s) / 1000).toFixed(1) + 's'); }
 } catch (e) { console.error(String(e.stack || e).slice(0, 1500)); process.exitCode = 1; }
 if (problems.length) console.error('browser said:\n' + [...new Set(problems)].slice(0, 4).join('\n').slice(0, 2500)); await close();
