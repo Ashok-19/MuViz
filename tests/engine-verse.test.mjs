@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyse } from '../static/muviz/analyse.js';
 import { Verse, handOf, rowsOf, spotFor } from '../static/muviz/engine/verse.js';
+import { parseLrc } from '../static/muviz/lyrics.js';
 import { BALLAD, SR } from './synth.mjs';
 
 const sound = BALLAD(), map = analyse(sound.L, sound.R, SR);
@@ -33,3 +34,5 @@ test('a line stands in the picture, beside the hero and not on it', () => {
 });
 
 test('the lettering follows the character of the song', () => { assert.equal(handOf({ power: 0.95, raw: 0.9 }), 'narrow'); assert.equal(handOf({ joy: 0.95, dance: 0.9 }), 'round'); assert.equal(handOf({ tender: 0.95, room: 0.8 }), 'light'); assert.equal(handOf({}), 'sans'); });
+
+test('a common slip in Tamil text is put right, and right words are left alone', () => { assert.equal(parseLrc('[00:01.00] பாா்க்க மலா்')[0].w, 'பார்க்க மலர்'); assert.equal(parseLrc('[00:01.00] பார்க்க மலர் காடு')[0].w, 'பார்க்க மலர் காடு'); });

@@ -1,5 +1,8 @@
 // Timed lyrics: reading them, and making sure they fit the recording that is really playing.
-export function parseLrc(t) { const o = []; for (const l of t.split('\n')) { const w = l.replace(/\[[^\]]*\]|<[^>]*>/g, '').trim(); for (const m of l.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)) o.push({ t: +m[1] * 60 + +m[2], w }); } return o.sort((a, b) => a.t - b.t); }
+/** Tamil text from the web often has the sign for aa with a dot where the letter r with a dot belongs. The two look alike and never stand
+    together in a real word, so it can be put right everywhere. */
+const tidy = t => t.replace(/\u0BBE\u0BCD/g, '\u0BB0\u0BCD');
+export function parseLrc(t) { const o = []; for (const l of tidy(t).split('\n')) { const w = l.replace(/\[[^\]]*\]|<[^>]*>/g, '').trim(); for (const m of l.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)) o.push({ t: +m[1] * 60 + +m[2], w }); } return o.sort((a, b) => a.t - b.t); }
 
 /** The length of the recording the words were written for, where they say it. */
 export const lengthOf = t => { const m = t.match(/^\[length:\s*(\d+):(\d+(?:\.\d+)?)\]/m); return m ? +m[1] * 60 + +m[2] : 0; };
