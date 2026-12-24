@@ -8,10 +8,11 @@ import { noiseAt } from './noise.js';
 
 const {
   pass, mrt, output, normalView, diffuseColor, roughness, metalness, uniform, uniformArray, Fn, vec2, vec3, vec4, float, uv, screenCoordinate, interleavedGradientNoise, positionWorld,
-  Loop, normalize, length, dot, cross, max, min, clamp, mix, smoothstep, exp, pow, abs, atan, texture, sqrt, sin, fract, acesFilmicToneMapping, sRGBTransferOETF, luminance, convertToTexture, step, sample, unpackRGBToNormal,
+  Loop, normalize, length, dot, cross, max, min, clamp, mix, smoothstep, exp, pow, abs, atan, texture, sqrt, sin, fract, acesFilmicToneMapping, sRGBTransferOETF, luminance, convertToTexture, rtt, step, sample, floor, If, unpackRGBToNormal,
 } = TSL;
 
 export const LAMPS = 32;
+const BEAM_STEPS = 20;
 
 export class Film {
   constructor(renderer, scene, camera, { focus = true, blur = true } = {}) {
@@ -66,29 +67,47 @@ export class Film {
     const shade = corners.getTextureNode();
 
     const placeAt = (at, z) => { const v = this.unproject.mul(vec4(at.x.mul(2).sub(1), at.y.oneMinus().mul(2).sub(1), z, 1)); return this.world.mul(vec4(v.xyz.div(v.w), 1)).xyz; };
-    this.picture = Fn(() => {
-      const at = uv(), z = depth.sample(at).r.toVar(), P = placeAt(at, z).toVar(), ray = P.sub(this.eye).toVar(), dist = length(ray).toVar(), d = normalize(ray).toVar(), none = step(0.999999, z);
-      const n4 = bent.sample(at).toVar(), N = normalize(this.world.mul(vec4(n4.xyz.mul(2).sub(1), 0)).xyz).toVar(), rough = max(n4.w, 0.08).toVar(), b4 = body.sample(at).toVar(), base = b4.rgb, closed = shade.sample(at).r.toVar();
-      const c = seen.sample(at).rgb.mul(mix(0.25, 1, closed)).toVar(), glow = vec3(0).toVar(), noise = interleavedGradientNoise(screenCoordinate.xy.add(fract(this.time.mul(61)).mul(127)));
-      const reach = mix(dist, 900, none).toVar();
-      // Every lamp lights what is near it, and the medium around it.
+    // What hangs in the medium is soft, so it is worked out for a quarter of the points. Its last number is how far it looked.
+    this.haze = rtt(Fn(() => {
+      const at = uv(), z = depth.sample(at).r.toVar(), none = step(0.999999, z), ray = placeAt(at, z).sub(this.eye).toVar(), reach = mix(length(ray), 900, none).toVar(), d = normalize(ray).toVar(), glow = vec3(0).toVar();
+      const noise = interleavedGradientNoise(screenCoordinate.xy.add(fract(this.time.mul(61)).mul(127)));
+      // The exact sum of the light a ray passes on its way past every lamp.
       Loop(this.lamps, ({ i }) => {
-        const L = this.lampAt.element(i), K = this.lampColour.element(i), to = L.xyz.sub(P).toVar(), l = max(length(to), 0.05).toVar(), dir = to.div(l), fall = clamp(l.div(L.w).pow(4).oneMinus(), 0, 1).pow(2).div(l.mul(l).add(0.6)).toVar();
-        const h = normalize(dir.sub(d)), nl = max(dot(N, dir), 0), a2 = rough.pow(4), dn = max(dot(N, h), 0).pow(2).mul(a2.sub(1)).add(1), shine = a2.div(dn.mul(dn).mul(3.1416)).mul(0.09).min(6);
-        const away = exp(l.mul(this.thick).negate().div(this.lets.max(0.05)));
-        c.addAssign(K.rgb.mul(K.w).mul(fall).mul(nl.mul(0.88).add(0.03)).mul(base.mul(b4.w.oneMinus()).add(mix(vec3(0.04), base, b4.w).mul(shine).mul(4))).mul(away).mul(none.oneMinus()).mul(closed.mul(0.6).add(0.4)));
-        // The exact sum of the light a ray passes on its way past a lamp.
-        const o = this.eye.sub(L.xyz), along = dot(o, d).negate().toVar(), miss = sqrt(max(dot(o, o).sub(along.mul(along)), 0.02)).toVar();
+        const L = this.lampAt.element(i), K = this.lampColour.element(i), o = this.eye.sub(L.xyz), along = dot(o, d).negate().toVar(), miss = sqrt(max(dot(o, o).sub(along.mul(along)), 0.02)).toVar();
         const sum = atan(reach.sub(along).div(miss)).add(atan(along.div(miss))).div(miss);
         glow.addAssign(K.rgb.mul(K.w).mul(sum).mul(this.thick).mul(0.095).mul(L.w.div(44).pow(2.4).min(1.4)).mul(this.halos).mul(exp(length(o).mul(this.thick).negate().div(this.lets.max(0.05)))));
       });
-      // The medium itself: columns of light in front of what we see, and everything far away sinking into it.
-      const steps = 20, light = float(0).toVar(), span = min(reach, 230).toVar(), hidden = this.sunLamp ? (p) => this.shadowed(p) : () => float(1);
-      Loop(steps, ({ i }) => { const k = float(i).add(noise).div(steps), t = k.mul(k).mul(span), q = this.eye.add(d.mul(t)).toVar(); light.addAssign(this.columns(q).add(0.16).mul(hidden(q)).mul(k.mul(2)).mul(exp(t.mul(this.thick).mul(-0.8)))); });
+      // Columns of light from above, wherever nothing stands in their way.
+      const light = float(0).toVar(), span = min(reach, 230).toVar(), hidden = this.sunLamp ? (p) => this.shadowed(p) : () => float(1);
+      Loop(BEAM_STEPS, ({ i }) => { const k = float(i).add(noise).div(BEAM_STEPS), t = k.mul(k).mul(span), q = this.eye.add(d.mul(t)).toVar(); light.addAssign(this.columns(q).add(0.16).mul(hidden(q)).mul(k.mul(2)).mul(exp(t.mul(this.thick).mul(-0.8)))); });
+      const beam = this.sun.mul(light.div(BEAM_STEPS)).mul(span.mul(this.thick)).mul(this.shafts).mul(pow(max(dot(d, this.sunDir), 0), 2).mul(1.5).add(0.30)).mul(0.17);
+      return vec4(beam.add(glow), reach);
+    })(), null, null, { resolutionScale: 0.5, depthBuffer: false });
+    /** The haze for one full-size point: of the four nearest answers, those that looked as far as this point does. */
+    const hazeAt = (at, reach) => {
+      const size = vec2(this.haze.size()), q = at.mul(size).sub(0.5), corner = floor(q).toVar(), f = q.sub(corner).toVar(), sum = vec3(0).toVar(), all = float(0).toVar();
+      for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const s = this.haze.sample(corner.add(vec2(x + 0.5, y + 0.5)).div(size)).toVar(), w = (x ? f.x : f.x.oneMinus()).mul(y ? f.y : f.y.oneMinus()).add(0.001).div(abs(s.w.sub(reach)).div(reach).add(0.02)).toVar(); sum.addAssign(s.rgb.mul(w)); all.addAssign(w); }
+      return sum.div(all);
+    };
+
+    this.picture = Fn(() => {
+      const at = uv(), z = depth.sample(at).r.toVar(), P = placeAt(at, z).toVar(), ray = P.sub(this.eye).toVar(), dist = length(ray).toVar(), d = normalize(ray).toVar(), none = step(0.999999, z);
+      const n4 = bent.sample(at).toVar(), N = normalize(this.world.mul(vec4(n4.xyz.mul(2).sub(1), 0)).xyz).toVar(), rough = max(n4.w, 0.08).toVar(), b4 = body.sample(at).toVar(), base = b4.rgb, closed = shade.sample(at).r.toVar();
+      const c = seen.sample(at).rgb.mul(mix(0.25, 1, closed)).toVar(), reach = mix(dist, 900, none).toVar();
+      // Every lamp lights what is near it.
+      If(z.lessThan(0.999999), () => { Loop(this.lamps, ({ i }) => {
+        const L = this.lampAt.element(i), to = L.xyz.sub(P).toVar(), l = max(length(to), 0.05).toVar();
+        If(l.lessThan(L.w), () => {
+          const K = this.lampColour.element(i), dir = to.div(l).toVar(), fall = clamp(l.div(L.w).pow(4).oneMinus(), 0, 1).pow(2).div(l.mul(l).add(0.6));
+          const h = normalize(dir.sub(d)), nl = max(dot(N, dir), 0), a2 = rough.pow(4).toVar(), dn = max(dot(N, h), 0).pow(2).mul(a2.sub(1)).add(1).toVar(), shine = a2.div(dn.mul(dn).mul(3.1416)).mul(0.09).min(6);
+          const away = exp(l.mul(this.thick).negate().div(this.lets.max(0.05)));
+          c.addAssign(K.rgb.mul(K.w).mul(fall).mul(nl.mul(0.88).add(0.03)).mul(base.mul(b4.w.oneMinus()).add(mix(vec3(0.04), base, b4.w).mul(shine).mul(4))).mul(away).mul(closed.mul(0.6).add(0.4)));
+        });
+      }); });
+      // Everything far away sinks into the medium.
       const patch = noiseAt(this.eye.add(d.mul(min(reach, 90))).mul(0.018).add(vec3(this.time.mul(0.02), 0, 0))).g.sub(0.5).mul(2).mul(this.patches).add(1);
       const through = exp(reach.mul(this.thick).mul(patch).negate().div(this.lets)).mul(none.oneMinus());
-      const beam = this.sun.mul(light.div(steps)).mul(span.mul(this.thick)).mul(this.shafts).mul(pow(max(dot(d, this.sunDir), 0), 2).mul(1.5).add(0.30)).mul(0.17);
-      return vec4(c.mul(through).add(this.far(d, this.eye.y).mul(through.oneMinus())).add(beam).add(glow), 1);
+      return vec4(c.mul(through).add(this.far(d, this.eye.y).mul(through.oneMinus())).add(hazeAt(at, reach)), 1);
     })();
 
     const steady = traa(convertToTexture(this.picture), depth, velocity, camera), viewZ = shot.getViewZNode(); this.steady = steady;
