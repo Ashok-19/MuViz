@@ -2,7 +2,7 @@
 import { ENTRIES, PHRASES, FUNCTION_WORDS, CLOSE_WORDS, CROWD_WORDS, NEGATORS, FILLER } from './lexicon.js';
 
 const IMAGES = ('water fire earth sky night light city road flower ice body heart machine time break dance '
-  + 'gold dream home war faith space').split(' ');
+  + 'gold dream home war faith space apart').split(' ');
 const LANGS = ['en', 'ta', 'hi', 'es', 'pt'];
 const ROMANISED = new Set(['ta', 'hi']);
 const PREFIX_MIN = 4; // shorter romanised stems hit unrelated words by accident
