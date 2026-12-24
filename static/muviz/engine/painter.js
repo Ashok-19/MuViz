@@ -16,7 +16,7 @@ import { Pace } from './draw/pace.js';
 import { review } from './draw/rushes.js';
 
 /** Raised whenever the same recipe would no longer give the same world. Older ones are then made again. */
-export const RECIPE = 1;
+export const RECIPE = 2;
 /** Slower than this, in milliseconds for one picture at the smallest size, is no film. */
 const TOO_SLOW = 90, SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
 
@@ -57,7 +57,7 @@ export class FilmPainter {
   /** When the graphics card has finished everything it was given. */
   async done() { const b = this.renderer.backend; if (b.isWebGPUBackend) return b.device.queue.onSubmittedWorkDone(); const gl = b.gl; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
 
-  fit() { if (!this.renderer) return; const k = this.pace.share; this.renderer.setSize(Math.max(2, Math.round(this.size[0] * k)), Math.max(2, Math.round(this.size[1] * k)), false); if (this.camera) this.camera.aspect = this.size[0] / this.size[1]; if (this.film) this.film.known = false; this.pace.again(); }
+  fit() { if (!this.renderer) return; const k = this.pace.share; this.renderer.setSize(Math.max(2, Math.round(this.size[0] * k)), Math.max(2, Math.round(this.size[1] * k)), false); if (this.camera) this.camera.aspect = this.size[0] / this.size[1]; if (this.film) this.film.known = false; if (this.stage) { this.stage.show.thrift = this.pace.level; this.film.spare(this.pace.level); } this.pace.again(); }
   sing() { if (this.stage?.letters) this.stage.letters.quiet = !this.on_; }
 
   on(m) {

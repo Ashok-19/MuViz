@@ -268,7 +268,7 @@ function poseAt(cue, t, H, B, out, o = 0) {
  * the turn a little late, so a spin draws spirals; her hands and head write their own paths in long streamers.
  */
 export function dancer(r, laws, { height = 9, detail = 1 } = {}) {
-  const L = lawsOf(laws), H = height, few = detail ? 1 : 0.28, B = { start: r.int(0, 7), turn: r.side(), droop: 0.55 + L.gravity * 0.9, wild: 0.5 + L.restlessness, neat: L.order, rag: L.age };
+  const L = lawsOf(laws), H = height, full = detail >= 1, few = full ? 1 : detail ? 0.5 : 0.28, broad = full ? 1 : detail ? 1.7 : 1, B = { start: r.int(0, 7), turn: r.side(), droop: 0.55 + L.gravity * 0.9, wild: 0.5 + L.restlessness, neat: L.order, rag: L.age };
   const skirt = new Sheet('skirt', 'ribbon'), body = new Sheet('body', 'ribbon'), long = new Sheet('streamers', 'ribbon'), list = [];
   const ribbon = (sheet, nu, info) => { const tone = [KIND.skin, 1, r()], mark = r(); list.push({ sheet, nu, ...info, ph: r.in(0, TAU), ph2: r.in(0, TAU), luck: mark, base: sheet.grid(nu, 2, (u, v) => [[u, v * 2 - 1, info.glow, mark], tone]) }); };
   const many = (n) => Math.max(2, Math.round(n * few * (0.75 + 0.5 * L.density)));
@@ -276,14 +276,14 @@ export function dancer(r, laws, { height = 9, detail = 1 } = {}) {
   for (let layer = 0; layer < 3; layer++) for (let k = 0, n = many([76, 66, 50][layer]); k < n; k++) {
     // Short in front, where the legs are, and longest behind: a train.
     const angle = (k + r.in(-0.3, 0.3) * (1 - L.order)) / n * TAU, behind = 0.5 - 0.5 * Math.sin(angle);
-    ribbon(skirt, detail ? 26 : 9, { type: 'skirt', layer, angle, long: H * [0.26, 0.4, 0.55][layer] * (0.62 + 0.75 * behind * behind) * r.in(0.82, 1.15) * (1 - r() * L.age * 0.3), wide: H * r.in(0.012, 0.023), lag: r.in(0.75, 1.05), glow: [0.2, 0.45, 0.75][layer] });
+    ribbon(skirt, full ? 18 : 9, { type: 'skirt', layer, angle, long: H * [0.26, 0.4, 0.55][layer] * (0.62 + 0.75 * behind * behind) * r.in(0.82, 1.15) * (1 - r() * L.age * 0.3), wide: H * r.in(0.012, 0.023), lag: r.in(0.75, 1.05), glow: [0.2, 0.45, 0.75][layer] });
   }
   // The body: ribbons wound round each limb, crossing both ways, some with an end come loose.
-  for (const [i, [a, b, thick, n]] of BONES.entries()) for (let k = 0, m = many(n * 1.15); k < m; k++) ribbon(body, detail ? 18 : 7, { type: 'wrap', a, b, rest: RESTS[i], thick: H * thick * r.in(0.55, 1.05), angle: r.in(0, TAU), turns: r.side() * r.in(0.5, 1.4), from: r.in(-0.05, 0.35), to: r.in(0.65, 1.08), wide: H * thick * r.in(0.22, 0.38), glow: 0.1 });
-  for (let k = 0, n = many(26); k < n; k++) ribbon(body, detail ? 16 : 7, { type: 'head', tilt: r.in(-1.2, 1.2), yaw: r.in(0, TAU), wide: H * r.in(0.008, 0.014), arc: r.in(2.4, 4.6), glow: 0.15 });
+  for (const [i, [a, b, thick, n]] of BONES.entries()) for (let k = 0, m = many(n * 1.15); k < m; k++) ribbon(body, full ? 13 : 7, { type: 'wrap', a, b, rest: RESTS[i], thick: H * thick * r.in(0.55, 1.05), angle: r.in(0, TAU), turns: r.side() * r.in(0.5, 1.4), from: r.in(-0.05, 0.35), to: r.in(0.65, 1.08), wide: H * thick * r.in(0.22, 0.38), glow: 0.1 });
+  for (let k = 0, n = many(26); k < n; k++) ribbon(body, full ? 13 : 7, { type: 'head', tilt: r.in(-1.2, 1.2), yaw: r.in(0, TAU), wide: H * r.in(0.008, 0.014), arc: r.in(2.4, 4.6), glow: 0.15 });
   // Streamers: from the hands, long enough to draw; from the crown of the head like hair; a few from the feet.
   for (const [joint, n, len, lag] of [[6, 16, 0.85, 1.1], [9, 16, 0.85, 1.1], [3, 30, 0.5, 0.65], [12, 5, 0.34, 0.5], [15, 5, 0.34, 0.5], [2, 10, 0.75, 1.0]]) {
-    for (let k = 0, m = many(n); k < m; k++) ribbon(long, detail ? 34 : 10, { type: 'trail', joint, long: H * len * r.in(0.45, 1.15), lag: lag * r.in(0.55, 1.1), wide: H * r.in(0.006, 0.014), dir: unit([r.in(-1, 1), r.in(-1, 0.6), r.in(-1, 1)]), glow: r.in(0.4, 1) });
+    for (let k = 0, m = many(n); k < m; k++) ribbon(long, full ? 24 : 10, { type: 'trail', joint, long: H * len * r.in(0.45, 1.15), lag: lag * r.in(0.55, 1.1), wide: H * r.in(0.006, 0.014), dir: unit([r.in(-1, 1), r.in(-1, 0.6), r.in(-1, 1)]), glow: r.in(0.4, 1) });
   }
 
   const hist = new Float64Array(HIST * 48), spins = new Float64Array(HIST), pts = new Float64Array(40 * 3), sides = new Float64Array(40 * 3), sheets = [skirt, body, long];
@@ -344,7 +344,7 @@ export function dancer(r, laws, { height = 9, detail = 1 } = {}) {
         }
       }
       const tip = type === 'wrap' || type === 'head' ? 0.6 : 0.12;
-      lay(q.sheet, q.base, nu, pts, sides, (u) => q.wide * (type === 'skirt' ? (0.5 + 0.7 * Math.sin(u * 2.4)) * (u > 0.6 ? 1 - ((u - 0.6) / 0.4) * 0.88 : 1) : mix(1, tip, u * u)) * (u > 0.93 ? mix(1, 0.25, (u - 0.93) / 0.07) : 1));
+      lay(q.sheet, q.base, nu, pts, sides, (u) => broad * q.wide * (type === 'skirt' ? (0.5 + 0.7 * Math.sin(u * 2.4)) * (u > 0.6 ? 1 - ((u - 0.6) / 0.4) * 0.88 : 1) : mix(1, tip, u * u)) * (u > 0.93 ? mix(1, 0.25, (u - 0.93) / 0.07) : 1));
     }
     const chest = J(1, 0);
     me.lamps = [{ x: chest[0], y: chest[1], z: chest[2], reach: H * 2.4, r: 1, g: 0.45, b: 0.14, strength: H * H * (0.11 + 0.15 * e) }];

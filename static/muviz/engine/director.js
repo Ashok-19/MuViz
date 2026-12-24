@@ -4,6 +4,7 @@
 // It invents many treatments, asks of each what a director would ask, and keeps the one that belongs to this song most.
 import { intensities } from '../voyage/journey.js';
 import { dice } from '../voyage/maths.js';
+import { actsOf } from './acts.js';
 import { HEROES, GROUNDS, HOURS, WANTS, FORCES, ENDS, MOTIFS, GOAL_ON, CANNOT } from './story.js';
 
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
@@ -33,7 +34,7 @@ function cast(r, calls, can, where) {
 
 /** Would it be wrong for another song? What the listener's other songs already have calls less, so that no two songs share a hero
     as long as there is another one left that fits. */
-const WORN = { heroes: ['hero', 4], grounds: ['ground', 0.7], wants: ['want', 0.7], ends: ['end', 0.6], hours: ['hour', 0.4], forces: ['force', 0.4], motifs: ['motif', 0.4] };
+const WORN = { heroes: ['hero', 7], grounds: ['ground', 0.7], wants: ['want', 0.7], ends: ['end', 0.6], hours: ['hour', 0.4], forces: ['force', 0.4], motifs: ['motif', 0.4] };
 function wear(calls, others) { for (const [kind, [name, much]] of Object.entries(WORN)) for (const o of others) if (o[name] in calls[kind]) calls[kind][o[name]] -= much; }
 
 /** What a director would ask: how much of this belongs to this song? More is better. */
@@ -86,16 +87,26 @@ const SHOTS = {
   last: [['vast', 'draw back', 'the first picture again, so that the difference can be seen'], ['detail', 'hold', 'until the sound is gone']],
 };
 
-/** Cuts lie on bars. A calm song looks at one thing for long; a restless one changes sooner. Two shots in a row are never equally close. */
-function shotsOf(arc, bars, traits, r) {
+/** What there is to look at besides the hero, for each piece of the show, and how it is filmed. */
+const SIGHTS = {
+  parade: [['crowd', 'wide', 'sweep', 'the whole street dances'], ['crowd', 'near', 'pass close', 'one of them, close']], fireworks: [['sky', 'vast', 'look up', 'the sky answers']], beams: [['sky', 'vast', 'look up', 'light fills the air']],
+  jets: [['all', 'wide', 'alongside', 'fire on both sides']], jump: [['all', 'vast', 'fly over', 'the whole place moves']], lights: [['sky', 'vast', 'look up', 'they rise all around']], giant: [['giant', 'vast', 'before the giant', 'to feel how small we are'], ['giant', 'wide', 'before the giant', 'it looks at us']],
+};
+
+/** Cuts lie on bars. A calm song looks at one thing for long; a restless one changes sooner. Two shots in a row are never equally close.
+    Where the show is on, every other shot leaves the hero and looks at what is happening. */
+function shotsOf(arc, bars, traits, r, acts = []) {
   const out = []; let size = null, side = r.side();
   for (const step of arc) {
-    const list = SHOTS[step.role], calm = 1 - (0.5 * traits.restless + 0.5 * traits.power), long = (6 + 10 * calm) * (step.role === 'peak' ? 0.7 : step.force < 0.3 ? 1.5 : 1);
+    const list = SHOTS[step.role], calm = 1 - (0.5 * traits.restless + 0.5 * traits.power), long = (6 + 10 * calm) * (step.role === 'peak' ? 0.7 : step.force < 0.3 ? 1.5 : 1), show = Object.entries(acts[step.part] || {}).sort((a, b) => b[1] - a[1]).map(([k]) => k), bar = bars.length > 2 ? (bars[bars.length - 1] - bars[0]) / (bars.length - 1) : 2;
+    const brisk = show.length ? Math.max(2.3, bar * (0.4 * traits.restless + 0.6 * traits.dance > 0.62 ? 2 : traits.power > 0.6 ? 3 : 4)) : 99, span = Math.min(long, brisk), sights = show.flatMap((k) => SIGHTS[k]); if (show.includes('giant')) sights.sort((a, b) => (b[0] === 'giant') - (a[0] === 'giant')); let turn = show.includes('giant') ? 0 : step.part;
     const near = (t) => bars.reduce((best, b) => (Math.abs(b - t) < Math.abs(best - t) ? b : best), t + 1e3);
     let from = step.start, n = 0;
     while (from < step.end - 0.01) {
-      let to = near(from + long); if (!(to > from + 1.5) || to > step.end - long * 0.45) to = step.end;
+      let to = near(from + span); if (!(to > from + 1.5) || to > step.end - span * 0.45) to = step.end;
       let k = n % list.length; if (list[k][0] === size) k = (k + 1) % list.length;
+      // First the great thing that has just begun, then the hero in the middle of it, and so on in turn.
+      if (sights.length && n % 2 === (step.role === 'peak' || step.role === 'blow' ? 0 : 1)) { let q = 0; while (q < sights.length && sights[(turn + q) % sights.length][1] === size) q++; const [on, as, move, why] = sights[(turn + q) % sights.length], how = as !== size ? as : size === 'wide' ? 'near' : 'wide'; turn += q + 1; side = -side; out.push({ from, to, part: step.part, on, size: size = how, move, why, heroSide: side < 0 ? 'left' : 'right' }); from = to; n++; continue; }
       if (r.yes(0.6)) side = -side;
       out.push({ from, to, part: step.part, size: size = list[k][0], move: list[k][1], why: list[k][2], heroSide: side < 0 ? 'left' : 'right' });
       from = to; n++;
@@ -117,12 +128,12 @@ export function direct({ profile, map, seed, others = [], can = Object.keys(HERO
   const w = { hero: `the ${H.short}`, Hero: `The ${H.short}`, many: H.many, move: H.move, mark: H.mark, way: G.way, ground: G.say, goal: best.goal, force: F.say, now: F.now, grown: F.grown, motif: MOTIFS[best.motif].say };
   const fill = (s) => s.replace(/\{(\w+)\}/g, (_, k) => (k === 'Force' ? capital(F.say) : w[k]));
   Object.assign(w, { event: fill(E.event).replace(/^The /, 'the ').replace(/^A /, 'a '), cost: fill(E.cost), last: fill(E.last) });
-  const arc = arcOf(map.sections).map((b) => ({ ...b, what: BEATS[b.role](w, b) })), peak = arc.find((b) => b.role === 'peak');
+  const arc = arcOf(map.sections).map((b) => ({ ...b, what: BEATS[b.role](w, b) })), acts = actsOf({ arc, profile, ground: best.ground, hour: best.hour, call }), peak = arc.find((b) => b.role === 'peak');
   return {
     version: 1, seed, cast: best, fit: top,
     premise: `${capital(H.say)} ${fill(WANTS[best.want].say)}, ${G.way} ${G.say} ${best.hour}.`,
     hero: { what: best.hero, say: H.say, matter: H.matter, mark: H.mark }, place: G.say, hour: best.hour, against: F.say,
     motif: { what: best.motif, say: w.motif }, arc, payoff: { at: peak.start, event: w.event, cost: w.cost },
-    shots: shotsOf(arc, Array.from(map.bars), profile.traits, r),
+    acts, shots: shotsOf(arc, Array.from(map.bars), profile.traits, r, acts),
   };
 }

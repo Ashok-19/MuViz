@@ -27,7 +27,7 @@ export async function review({ renderer, film, stage, ear, tries = 5, budget = 1
     for (let y = 0; y < LOOK.height; y++) for (let x = 0; x < LOOK.width; x++) for (let c = 0; c < 4; c++) small[(y * LOOK.width + x) * 4 + c] = (raw(2 * x, 2 * y, c) + raw(2 * x + 1, 2 * y, c) + raw(2 * x, 2 * y + 1, c) + raw(2 * x + 1, 2 * y + 1, c)) / 4;
     // Once more with nothing but the hero.
     const others = stage.scene.children.filter((o) => o.visible && !o.isLight && !stage.hero.objects.includes(o)); for (const o of others) o.visible = false; draw(); const alone = await share(); for (const o of others) o.visible = true;
-    const hero = { alone, seen }, m = measure(small), wrong = faults(m, { dark: DARK.has(arc[shot.part]?.role), hero }); found.seen++; return { wrong, blame: blame(wrong, hero), bright: m.bright };
+    const hero = { alone, seen }, m = measure(small), wrong = faults(m, { dark: DARK.has(arc[shot.part]?.role), hero: shot.on ? null : hero }); found.seen++; return { wrong, blame: blame(wrong, shot.on ? null : hero), bright: m.bright };
   };
   if (stage.letters) stage.letters.quiet = true; // words come later; now it is about the place
   renderer.setSize(W, H, false); film.camera.aspect = W / H;

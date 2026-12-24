@@ -29,6 +29,8 @@ export class Film {
     this.lampAt = uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), 'vec4'); this.lampColour = uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), 'vec4'); this.lamps = uniform(0, 'int');
     // Light that runs out over the world from where the hero was at each hit: middle (x, z), radius and width, strength.
     this.rings = uniformArray(Array.from({ length: RINGS }, () => new Vector4()), 'vec4'); this.ringForce = uniformArray(Array.from({ length: RINGS }, () => 0), 'float'); this.ringCount = uniform(0, 'int'); this.ringColour = c3(1, 0.8, 0.5);
+    // How much is spared on slow cards: 0 nothing, 2 the most. Fewer steps through the beams, fewer lamps at once.
+    this.steps = uniform(BEAM_STEPS, 'int'); this.most = LAMPS;
     // The print.
     this.time = uniform(0); this.exposure = uniform(1); this.contrast = uniform(1.16); this.fade = uniform(1); this.grain = uniform(0.022); this.sharp = uniform(40); this.depthOfField = uniform(60); this.bokeh = uniform(2.2);
     this.shadowTint = c3(0.86, 0.98, 1.1); this.lightTint = c3(1.05, 1.0, 0.94);
@@ -96,8 +98,8 @@ export class Film {
       });
       // Columns of light from above, wherever nothing stands in their way.
       const light = float(0).toVar(), span = min(reach, 230).toVar(), hidden = this.sunLamp ? (p) => this.shadowed(p) : () => float(1);
-      Loop(BEAM_STEPS, ({ i }) => { const k = float(i).add(noise).div(BEAM_STEPS), t = k.mul(k).mul(span), q = this.eye.add(d.mul(t)).toVar(); light.addAssign(this.columns(q).add(0.16).mul(hidden(q)).mul(k.mul(2)).mul(exp(t.mul(this.thick).mul(-0.8)))); });
-      const beam = this.sun.mul(light.div(BEAM_STEPS)).mul(span.mul(this.thick)).mul(this.shafts).mul(pow(max(dot(d, this.sunDir), 0), 2).mul(1.5).add(0.30)).mul(0.17);
+      const many = float(this.steps); Loop(this.steps, ({ i }) => { const k = float(i).add(noise).div(many), t = k.mul(k).mul(span), q = this.eye.add(d.mul(t)).toVar(); light.addAssign(this.columns(q).add(0.16).mul(hidden(q)).mul(k.mul(2)).mul(exp(t.mul(this.thick).mul(-0.8)))); });
+      const beam = this.sun.mul(light.div(many)).mul(span.mul(this.thick)).mul(this.shafts).mul(pow(max(dot(d, this.sunDir), 0), 2).mul(1.5).add(0.30)).mul(0.17);
       return vec4(beam.add(glow), reach);
     })(), null, null, { resolutionScale: 0.5, depthBuffer: false });
     /** The haze for one full-size point: of the four nearest answers, those that looked as far as this point does. */
@@ -128,7 +130,8 @@ export class Film {
       const patch = noiseAt(this.eye.add(d.mul(min(reach, 90))).mul(0.018).add(vec3(this.time.mul(0.02), 0, 0))).g.sub(0.5).mul(2).mul(this.patches).add(1);
       const through = exp(reach.mul(this.thick).mul(patch).negate().div(this.lets)).mul(none.oneMinus());
       const air = this.far(d, this.eye.y).toVar(), over = mix(air, this.heaven(d, air), none);
-      return vec4(c.mul(through).add(over.mul(through.oneMinus())).add(hazeAt(at, reach)), 1);
+      // Before the open sky there is nothing behind what shines, only the sky itself: its light arrives as it is.
+      return vec4(c.mul(through).add(over.mul(through.oneMinus())).add(seen.sample(at).rgb.mul(none)).add(hazeAt(at, reach)), 1);
     })();
 
     const steady = traa(convertToTexture(this.picture), depth, velocity, camera), viewZ = shot.getViewZNode(); this.steady = steady;
@@ -147,10 +150,13 @@ export class Film {
     })();
   }
 
+  /** level: 0 to 2, from Pace. */
+  spare(level) { this.steps.value = [BEAM_STEPS, 15, 11][level]; this.most = [LAMPS, 24, 17][level]; }
+
   /** lamps: [{ x, y, z, reach, r, g, b, strength }]. The ones that matter most to this picture are chosen here. */
   light(lamps) {
     const e = this.camera.position, f = new Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion), worth = (l) => { const x = l.x - e.x, y = l.y - e.y, z = l.z - e.z, d2 = x * x + y * y + z * z, ahead = (x * f.x + y * f.y + z * f.z) / Math.sqrt(d2 + 1e-6); return l.strength / (d2 + 60) * (ahead > -0.2 ? 1 : 0.15); };
-    const best = lamps.length > LAMPS ? lamps.map((l) => [worth(l), l]).sort((a, b) => b[0] - a[0]).slice(0, LAMPS).map((x) => x[1]) : lamps;
+    const best = lamps.length > this.most ? lamps.map((l) => [worth(l), l]).sort((a, b) => b[0] - a[0]).slice(0, this.most).map((x) => x[1]) : lamps;
     best.forEach((l, i) => { this.lampAt.array[i].set(l.x, l.y, l.z, l.reach); this.lampColour.array[i].set(l.r, l.g, l.b, l.strength); }); this.lamps.value = best.length;
   }
 

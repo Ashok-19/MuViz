@@ -15,6 +15,8 @@ const MOVES = {
   'same move as before': { around: [1.1, 2.0], up: [0, 0.25], drift: 0.4 }, 'drift': { around: [1.5, 2.9], up: [0.2, 0.5], swing: 0.35 }, 'push in slowly': { around: [0.4, 1.5], up: [-0.05, 0.2], out: [1.25, 0.7] }, 'thrown back': { around: [0.2, 0.8], up: [-0.2, 0.05], out: [0.6, 1.4], fast: true },
   'by hand': { around: [1.0, 2.4], up: [-0.1, 0.2], drift: 0.2, shake: 1 }, 'find it again': { around: [1.4, 2.6], up: [0.1, 0.35], out: [1.4, 0.95] }, 'burst open': { around: [2.4, 3.1], up: [0.05, 0.25], out: [0.35, 1.25], fast: true }, 'race past': { around: [0.4, 1.0], up: [-0.1, 0.1], swing: 1.8 },
   'circle': { around: [0.8, 2.4], up: [0.1, 0.35], swing: 1.1 }, 'glide': { around: [1.3, 2.6], up: [0.05, 0.3], drift: 0.3 }, 'rise': { around: [1.8, 3.0], up: [0.1, 0.2], lift: 0.8 },
+  // For the show: through the crowd, up at the sky, over the roofs, and small before something huge.
+  'sweep': { around: [0.5, 1.4], up: [0.12, 0.3], swing: 0.9 }, 'look up': { around: [2.7, 3.14], up: [-0.02, 0.05], drift: 0.15 }, 'fly over': { around: [2.2, 3.0], up: [0.55, 0.8], out: [1.3, 0.8] }, 'before the giant': { around: [2.7, 3.14], up: [-0.02, 0.06], out: [0.9, 1.15] },
 };
 
 export class Operator {
@@ -78,9 +80,16 @@ export class Operator {
     const angle = h.heading + c.side * (c.around + (how.swing || 0) * (e - 0.5) + (how.drift || 0) * (e - 0.5)), out = how.out ? mix(how.out[0], how.out[1], e) : 1, lift = c.up + (how.lift || 0) * e, d = c.far * out, ce = Math.cos(lift);
     const p = [centre[0] + Math.sin(angle) * ce * d, centre[1] + Math.sin(lift) * d, centre[2] + Math.cos(angle) * ce * d], low = this.ground(p[0], p[2]) + 1.6; if (p[1] < low) p[1] = low;
     // Look past the hero, so that it stands to one side with room in front of it.
+    const sight = c.on && c.on !== 'crowd' ? this.beyond(c, t, h, p) : null; if (sight) return sight;
     const ahead = how.ahead ? add(centre, [Math.sin(h.heading), 0, Math.cos(h.heading)], how.ahead * d) : centre, f0 = unit(sub(ahead, p)), side = unit(cross(f0, [0, 1, 0])), span = d * Math.tan(c.fov * Math.PI / 360) * 1.78, f1 = unit(sub(add(ahead, side, c.aside * span * 1.2), p));
     const s = this.seed + c.luck, live = (how.shake ? 1 : 0.28), f = unit(add(add(f1, side, live * 0.012 * (wander(t * 0.7, s) + 0.5 * wander(t * 1.9, s + 3))), [0, 1, 0], live * 0.01 * (wander(t * 0.8, s + 7) + 0.5 * wander(t * 2.1, s + 9)))), rr = unit(cross(f, [0, 1, 0])), up0 = cross(rr, f), roll = c.roll + live * 0.012 * wander(t * 0.4, s + 11);
     return { p, f, u: unit(add(up0, rr, Math.tan(roll))), fov: c.fov, focus: Math.max(1, dot(sub(centre, p), f)), open: { detail: 1.7, near: 1.15, middle: 0.7, wide: 0.4, vast: 0.25 }[c.size], shot: c, along: u };
+  }
+  /** Shots that look past the hero at what is larger than it: the camera stays low behind it, so that it is small in front. */
+  beyond(c, t, h, p) {
+    if (c.on === 'all') return null; const far = c.on === 'giant' && this.sights?.giant ? this.sights.middle('giant', t) : [h.x + Math.sin(h.heading) * 90, h.y + 46, h.z + Math.cos(h.heading) * 90], centre = this.middle(h), to = [Math.sin(h.heading), 0, Math.cos(h.heading)], side = unit(cross(to, [0, 1, 0])), d = Math.min(c.far, this.hero * 2.4 + 6), u = clamp((t - c.from) / Math.max(0.1, c.to - c.from));
+    const q = [centre[0] - to[0] * d * (1 + 0.25 * u) + side[0] * d * 0.22 * c.side, centre[1] + this.hero * 0.12, centre[2] - to[2] * d * (1 + 0.25 * u) + side[2] * d * 0.22 * c.side], low = this.ground(q[0], q[2]) + 1.3; if (q[1] < low) q[1] = low; void p;
+    const f = unit(add(unit(sub(far, q)), unit(sub(centre, q)), c.on === 'giant' ? 0.7 : 0.6)), rr = unit(cross(f, [0, 1, 0])), live = 0.012 * wander(t * 0.9, this.seed + c.luck); return { p: q, f, u: unit(add(cross(rr, f), rr, live)), fov: c.on === 'giant' ? 58 : 56, focus: Math.max(2, len(sub(far, q)) * 0.6), open: 0.2, shot: c, along: u };
   }
   at(t) { let i = 0; while (i + 1 < this.shots.length && this.shots[i + 1].from <= t) i++; return this.look(this.shots[i], t); }
 }

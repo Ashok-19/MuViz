@@ -17,19 +17,19 @@ const velocity = (film, model, modelWas, p, was) => { const a = varying(film.now
 
 /** What every single body with one place and one direction shares. */
 class Body {
-  constructor(hero, world, film) { Object.assign(this, { hero, world, film, lamps: [], fresh: true, model: uniform(new Matrix4()), modelWas: uniform(new Matrix4()) }); }
+  constructor(hero, world, film, { scale = 1, alone = false } = {}) { Object.assign(this, { scale, alone, hero, world, film, lamps: [], fresh: true, model: uniform(new Matrix4()), modelWas: uniform(new Matrix4()) }); }
   restart() { this.fresh = true; }
   stage(geometry, material) { const m = this.mesh = new Mesh(geometry, material); m.castShadow = m.receiveShadow = true; m.frustumCulled = m.matrixAutoUpdate = false; this.objects = [m]; this.triangles = geometry.index.count / 3; }
   place(x, y, z, pitch, heading, bank) {
-    const M = this.mesh.matrix.compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(pitch, heading, bank, 'YXZ')), new Vector3(1, 1, 1)); this.mesh.matrixWorld.copy(M);
+    const M = this.mesh.matrix.compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(pitch, heading, bank, 'YXZ')), new Vector3(this.scale, this.scale, this.scale)); this.mesh.matrixWorld.copy(M);
     this.modelWas.value.copy(this.fresh ? M : this.model.value); this.model.value.copy(M); return M;
   }
 }
 
 /** One soft body that swims: the tail does most of it, the head answers a little, and a wave runs from nose to tail. */
 class Swimmer extends Body {
-  constructor(hero, world, film, matter) {
-    super(hero, world, film); const H = hero.shape.length / 2 || hero.size / 2, long = H * 2; this.half = H; this.wide = uniform(1); this.stroke = world.way.map.bpm < 90 ? 2 : 4; this.beat = uniform(0); this.beatWas = uniform(0); const material = matter.make({ living: true }), p = positionLocal;
+  constructor(hero, world, film, matter, more) {
+    super(hero, world, film, more); const H = hero.shape.length / 2 || hero.size / 2, long = H * 2; this.half = H; this.wide = uniform(1); this.stroke = world.way.map.bpm < 90 ? 2 : 4; this.beat = uniform(0); this.beatWas = uniform(0); const material = matter.make({ living: true }), p = positionLocal;
     const bend = (z, beat) => { const back = z.div(H).oneMinus().mul(0.5).clamp(0, 1.2); return sin(beat.sub(back.mul(2.6))).mul(back.pow(2).mul(0.115).add(0.012)).mul(long).mul(this.wide); }, slope = (z, beat) => bend(z.add(0.05), beat).sub(bend(z.sub(0.05), beat)).div(0.1);
     const moved = (beat) => p.add(vec3(0, bend(p.z, beat), 0).add(vec3(0, 0, p.y.mul(slope(p.z, beat)).negate())));
     material.positionNode = moved(this.beat); material.mrtNode = velocity(film, this.model, this.modelWas, moved(this.beat), moved(this.beatWas)); this.stage(geometryOf(hero.shape), material);
@@ -50,14 +50,14 @@ const LAMP = { inside: [[1, 0.62, 0.3], 12, 6], window: [[1, 0.6, 0.26], 16, 14]
 
 /** Rigid parts on the ground: wheels, legs and rods follow the metres that were really covered, so nothing slides. */
 class Machine extends Body {
-  constructor(hero, world, film, matter) {
-    super(hero, world, film); this.look = dressBones(hero.shape, { THREE, noiseAt, matter }); const { geometry, material, position, positionWas } = this.look; material.mrtNode = velocity(film, this.model, this.modelWas, position, positionWas); this.stage(geometry, material);
+  constructor(hero, world, film, matter, more) {
+    super(hero, world, film, more); this.look = dressBones(hero.shape, { THREE, noiseAt, matter }); const { geometry, material, position, positionWas } = this.look; material.mrtNode = velocity(film, this.model, this.modelWas, position, positionWas); this.stage(geometry, material);
     const { map } = world.way; this.hits = world.score.kicks.map(({ t }, i) => ({ t, face: i % 2 ? 1 : -1, u: Math.sin(i * 2.4) * 0.35, v: Math.cos(i * 3.9) * 0.35, force: 1 }));
   }
   /** The line the whole of it stands on, seen from its own place: a train bends with the track. */
   line(h) { const { way } = this.world, s = Math.sin(h.heading), c = Math.cos(h.heading); return (z) => { const p = way.at(way.when(Math.max(0, h.far + z))), over = Math.min(0, h.far + z), dx = p.x + Math.sin(p.heading) * over - h.x, dz = p.z + Math.cos(p.heading) * over - h.z; return [dx * c - dz * s, p.y - h.y, p.heading - h.heading]; }; }
   update({ t, h, music, score, light, air, sun }) {
-    const { way } = this.world, { shape, size } = this.hero, a = way.at(Math.max(0, t - 0.15)), b = way.at(t + 0.35), long = shape.kind === 'train', line = this.line(h), nose = long ? [0, 0] : [line(size * 0.35)[1], line(-size * 0.35)[1]];
+    const { way } = this.world, { shape, size } = this.hero, a = way.at(Math.max(0, t - 0.15)), b = way.at(t + 0.35), long = shape.kind === 'train' && !this.alone, line = this.alone ? () => [0, 0, 0] : this.line(h), nose = long ? [0, 0] : [line(size * 0.35)[1], line(-size * 0.35)[1]];
     const M = this.place(h.x, h.y, h.z, long ? 0 : -Math.atan2(nose[0] - nose[1], size * 0.7) * (shape.kind === 'walker' ? 0.2 : 1), h.heading, 0), steer = Math.max(-0.5, Math.min(0.5, (b.heading - a.heading) / 0.5 / Math.max(2, h.speed) * 2.7));
     const bones = pose(shape, { travel: h.far, time: t, kick: score.hit, beat: music.beat, speed: h.speed, steer, path: long ? line : null, look: [0.35 * Math.sin(t * 0.31) + 0.2 * Math.sin(t * 0.83), 0.1 * Math.sin(t * 0.47)], open: 0.65 + 0.35 * music.level });
     this.look.set(bones); if (this.fresh) this.look.set(bones); this.fresh = false; const sky = this.look.sky, set = (u, v, k) => u.value.set(v[0] * k, v[1] * k, v[2] * k); set(sky.top, air.top, light.open); set(sky.level, air.level, light.open * 1.3); set(sky.low, air.deep, light.open); set(sky.shine, air.sun, light.open * 1.4); sky.key.value.copy(sun);
@@ -71,8 +71,8 @@ class Machine extends Body {
 
 /** Cloth, wings, smoke: every corner is worked out for the moment. */
 class Sheets {
-  constructor(hero, world, film) {
-    this.world = world; this.look = dressSheets(hero.shape, { film, age: world.laws.age }); this.objects = [this.look.group]; this.triangles = hero.shape.triangles; this.lamps = []; const { way } = world, { map } = way, B = map.beats, end = map.duration;
+  constructor(hero, world, film, matter, { scale = 1 } = {}) {
+    void matter; this.world = world; this.look = dressSheets(hero.shape, { film, age: world.laws.age }); this.objects = [this.look.group]; this.look.group.scale.setScalar(scale); this.triangles = hero.shape.triangles; this.lamps = []; const { way } = world, { map } = way, B = map.beats, end = map.duration;
     const beat = (t) => { let a = 0, b = B.length - 1; if (b < 1 || t <= B[0]) return (t - (B[0] || 0)) * map.bpm / 60; if (t >= B[b]) return b + (t - B[b]) * map.bpm / 60; while (b - a > 1) { const m = (a + b) >> 1; if (B[m] <= t) a = m; else b = m; } return a + (t - B[a]) / (B[b] - B[a]); };
     const slow = map.curves.slow, energy = (t) => slow[Math.max(0, Math.min(map.frames - 1, Math.round(t * map.rate)))];
     // Before the first moment it comes from where it is heading away from.
@@ -85,4 +85,5 @@ class Sheets {
 }
 
 const KINDS = { swim: Swimmer, bones: Machine, sheets: Sheets };
-export const actor = (hero, world, film, matter) => new KINDS[hero.moves](hero, world, film, matter);
+/** more: { scale: how many times its own size, alone: it stands apart from the way, so nothing below it bends it }. */
+export const actor = (hero, world, film, matter, more) => new KINDS[hero.moves](hero, world, film, matter, more);
