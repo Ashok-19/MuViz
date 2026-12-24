@@ -1,0 +1,30 @@
+# Where the engine stands
+
+24 December 2026. The design is in `engine.md`, the visual rules in `design-system.md`.
+
+## Works
+- **Understanding a song:** `engine/measures.js`, `words.js`, `traits.js`, `understand.js`, measured against 105 reference songs (`reference.js`).
+- **The director:** `engine/director.js` with `story.js`. One premise, hero, story, great moment and shot list per song. No language model.
+- **The first world, a drowned city:** `engine/world.js` builds it in 1 to 2 seconds. `laws.js` (character of the world), `air.js` (light and medium), `stage/` (route, layout, camera operator), `grow/` (shapes), `draw/` (material, stage, film).
+- **Trying it:** `tools/live/` plays a song on your own graphics card. `tools/look/film.mjs` films single moments or clips. `tools/look/shape.mjs` photographs one shape. `tools/look/beside.py` puts our picture next to a reference and measures both.
+
+## Not done, in the order that matters
+1. **Speed on a real graphics card is unknown.** Goal: a steady 30 pictures a second at 1080p. Costs to look at first: 20 steps of light beams and up to 32 lamps per pixel at full size (`draw/film.js`), one 2048 shadow drawn every picture, everything at full resolution (upscaling with `taau` is bundled but not used).
+2. **The judge is written but not connected** (`engine/judge.js`; `Operator.again(i)` finds another place for a shot). Before the film begins, look at a small picture of every shot and send bad ones back.
+3. **The great moment is only light so far.** The treatment says what happens ("a wave as tall as a house", "the hero becomes what it was looking for"); nothing shows it yet. The same goes for the motif, and for how the drums and the voice move things.
+4. **Heroes:** every song gets the whale. `grow/machines.js` (car, train, walking machine, drum) and `grow/flyers.js` with `draw/flyers.js` (cloth, ribbon dancer, pages, lantern, bird, smoke wolf) are being built and will be pushed to this branch. `world.js` must then choose by `treatment.cast.hero`. Still missing: boat, kite, moth, falling star, glass crown, seed, bell.
+5. **Places:** only the drowned city is really finished. `air.js` has first values for the eight other grounds; they need their own things to stand on them (trees, dunes, ice, towers of a dry city, clouds).
+6. **Words in the world** (rules in `design-system.md`): solid letters in the scene, lit as they are sung. Not started.
+7. **Into the player:** `painter.js` still runs the old engine in `static/muviz/world/`. Keep its messages, replace what is behind them, then remove the old engine.
+8. **The player's own faults** from the audit in `design-system.md`: controls vanish over bright worlds; Tab does nothing while they are hidden.
+9. **The exam** (`tools/exam`) still fails: two pairs of songs measure too alike, 16 of 20 expectations are met. The stories set too many songs in a city.
+
+## Known weaknesses in the pictures
+Fine surface detail and sharpness are below the reference. Broken walls look like paper. The sea floor is plain close up. No material for wood. Fish are simple. The camera sometimes picks a dull angle when a shot has few good places.
+
+## Running the look tools with a graphics card
+They need Playwright (`npm install playwright` outside the repo's own files, or globally) and ffmpeg. `LOOK_GPU=1` uses the installed Chrome and the graphics card. That switch has not been tried on a real one yet.
+
+    LOOK_GPU=1 node tools/look/film.mjs song.mp3 out --lyrics song.lrc --at 30,93,176 --size 1920x1080
+    LOOK_GPU=1 node tools/look/film.mjs song.mp3 out --clip 163-176 --size 1920x1080
+    node --test tests/*.test.mjs
