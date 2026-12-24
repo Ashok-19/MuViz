@@ -37,18 +37,20 @@ export class Operator {
   }
   stand(shot, r, last) {
     const [away, fov] = SIZES[shot.size], how = MOVES[shot.move] || MOVES.hold; let best = null, top = -Infinity;
-    // When no place at the wished distance is any good, step closer and look again.
-    for (const nearer of [1, 0.7, 0.45]) { if (top > -0.4) break; for (let k = 0; k < 60; k++) {
-      const c = { ...shot, how, fov: fov * r.in(0.92, 1.08), far: Math.min(away * this.hero * nearer * r.in(0.8, 1.25), this.sight / Math.max(1, ...(how.out || []))), side: r.side(), around: r.in(...how.around), up: r.in(...how.up), aside: r.in(0.12, 0.3) * (shot.heroSide === 'left' ? 1 : -1), roll: r.in(-0.03, 0.03), luck: r.int(0, 9999) }; let s = 0.6 * r();
+    // When no place at the wished distance is any good, step closer and look again; then from higher up, over the roofs; then from very close.
+    for (const [nearer, higher] of [[1, 0], [0.7, 0], [0.45, 0], [0.8, 0.45], [0.55, 0.8], [0.28, 0.1]]) { if (top > -0.4) break; for (let k = 0; k < 60; k++) {
+      const c = { ...shot, how, fov: fov * r.in(0.92, 1.08), far: Math.min(away * this.hero * nearer * r.in(0.8, 1.25), this.sight / Math.max(1, ...(how.out || []))), side: r.side(), around: r.in(...how.around), up: r.in(...how.up) + higher, aside: r.in(0.12, 0.3) * (shot.heroSide === 'left' ? 1 : -1), roll: r.in(-0.03, 0.03), luck: r.int(0, 9999) }; let s = 0.6 * r();
       for (const u of [0.02, 0.35, 0.7, 0.98]) {
         const v = this.look(c, mix(shot.from, shot.to, u)), H = this.middle(this.way.at(mix(shot.from, shot.to, u))), floor = this.ground(v.p[0], v.p[2]);
-        if (v.p[1] < floor + 1.2) s -= 4; if (this.inside(v.p, 2.5)) s -= 9; if (this.blocked(v.p, H)) s -= 3;
+        if (v.p[1] < floor + 1.2) s -= 4; if (this.blocked(v.p, H)) s -= 3;
         // The land must not stand between us and the hero, nor fill the lower half of the picture from close by.
         s -= this.buried(v, H) * 3 + this.crowded(v) * 2.6;
         // Something close by at the side of the picture gives depth; a wall across it does not.
         const near = this.beside(v.p); s += Math.min(2, near) * 0.25;
       }
       if (last && last.side === c.side) s += 0.35; // stay on one side of the hero, or left and right get lost
+      // The whole way of the camera has to be free, not only the places looked at above: half a second inside a wall is half a second of black.
+      for (let q = 0, n = Math.ceil((shot.to - shot.from) / 0.35); q <= n && s > top; q++) { const t = mix(shot.from, shot.to, q / n); if (this.inside(this.look(c, t).p, 2.5)) s -= 40; }
       if (s > top) { top = s; best = c; }
     } }
     // The main light stands behind what we look at, a little to one side: that is what gives a dark thing a bright edge, and haze its beams.
