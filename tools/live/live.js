@@ -3,7 +3,7 @@
 import { WebGPURenderer, PerspectiveCamera } from '../../static/muviz/vendor/three.js';
 import { analyse } from '../../static/muviz/analyse.js';
 import { SongEar } from '../../static/muviz/listen.js';
-import { parseLrc } from '../../static/muviz/lyrics.js';
+import { parseLrc, drift, shift, lengthOf } from '../../static/muviz/lyrics.js';
 import { findWords } from './words.js';
 import { measure } from '../../static/muviz/engine/measures.js';
 import { readWords } from '../../static/muviz/engine/words.js';
@@ -27,10 +27,10 @@ addEventListener('resize', size);
 async function begin(song, lrc) {
   $('choose').hidden = true; await say('Listening to the whole song…');
   const sound = await new OfflineAudioContext(2, 1, 22050).decodeAudioData(await song.arrayBuffer()), left = sound.getChannelData(0), right = sound.numberOfChannels > 1 ? sound.getChannelData(1) : left, map = analyse(left, right, 22050);
-  await say('Looking for its words…'); const text = lrc ? await lrc.text() : await findWords(song.name, map.duration); await say('Understanding it…'); const title = song.name.replace(/\.\w+$/, ''), profile = understand({ map, measures: measure(left, right, 22050, map), words: readWords({ title, lines: text ? parseLrc(text) : [], duration: map.duration }) }), seed = fingerprint(map);
+  await say('Looking for its words…'); const text = lrc ? await lrc.text() : await findWords(song.name, map.duration); await say('Understanding it…'); const found = text ? parseLrc(text) : [], lines = shift(found, drift(found, map, lengthOf(text)).by), title = song.name.replace(/\.\w+$/, ''), profile = understand({ map, measures: measure(left, right, 22050, map), words: readWords({ title, lines, duration: map.duration }) }), seed = fingerprint(map);
   treatment = direct({ profile, map, seed, can: READY }); await say(treatment.premise);
-  world = buildWorld({ map, treatment, laws: lawsOf(profile, treatment.cast.ground), seed }); renderer = new WebGPURenderer({ canvas: $('picture'), antialias: false, powerPreference: 'high-performance' }); await renderer.init(); renderer.shadowMap.enabled = true;
-  camera = new PerspectiveCamera(40, 1, 0.25, 1400); size(); film = new Film(renderer, null, camera); stage = new Stage(world, film); film.open(stage.scene, stage.sun); ear = new SongEar(map); await say('Choosing where the camera stands…'); size(); await review({ renderer, film, stage, ear }); size(); draw(0, 1 / 30); for (let i = 0; i < 24; i++) pace.watch(await new Promise(requestAnimationFrame)); draw(0.05, 1 / 30);
+  world = buildWorld({ map, treatment, laws: lawsOf(profile, treatment.cast.ground), seed, lines, traits: profile.traits }); renderer = new WebGPURenderer({ canvas: $('picture'), antialias: false, powerPreference: 'high-performance' }); await renderer.init(); renderer.shadowMap.enabled = true;
+  camera = new PerspectiveCamera(40, 1, 0.25, 1400); size(); film = new Film(renderer, null, camera); stage = new Stage(world, film); await stage.ready(); film.open(stage.scene, stage.sun); ear = new SongEar(map); await say('Choosing where the camera stands…'); size(); await review({ renderer, film, stage, ear }); size(); draw(0, 1 / 30); for (let i = 0; i < 24; i++) pace.watch(await new Promise(requestAnimationFrame)); draw(0.05, 1 / 30);
   audio.src = URL.createObjectURL(song); $('ask').hidden = true; $('facts').hidden = false; audio.play().catch(() => { $('ask').hidden = false; $('say').textContent = 'Ready.'; $('choose').hidden = false; $('choose').textContent = 'Play'; $('choose').onclick = () => { $('ask').hidden = true; audio.play(); }; }); requestAnimationFrame(loop);
 }
 function draw(t, dt) {

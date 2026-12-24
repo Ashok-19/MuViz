@@ -35,7 +35,7 @@
    - Those on the ground get a level road (`land` in `grow/ground.js`), the train its rails.
    - Still missing: boat, kite, moth, falling star (`comet`), glass crown, seed, bell.
 5. **Places: nine, each with its own things** (`engine/places.js`, shapes in `grow/nature.js`): drowned city, city, black canyon, red desert, frozen sea, giant forest, tall grass, ocean of clouds, open water. The hour of the story sets sun, sky, clouds and stars (`air.js`). Until 24 December the director chose both and nothing showed them. Still weak: the city at night is too dark, the sea has no real waves, grass does not move in the wind, trees far away are crude.
-6. **Words in the world** (rules in `design-system.md`): solid letters in the scene, lit as they are sung. Not started.
+6. **Words in the world: they stand there** (`engine/verse.js` for time and place, `draw/letters.js` for the look). Solid letters in Latin, Tamil and Devanagari, beside the hero, dark until they are sung; they shine in dark shots and stand dark in bright ones. The live page finds the lyrics by itself (`tools/live/words.js`). Still open: words sung in one breath have no times of their own in the lyrics, so they are guessed from their length and the voice.
 7. **Into the player:** `painter.js` still runs the old engine in `static/muviz/world/`. Keep its messages, replace what is behind them, then remove the old engine.
 8. **The player's own faults** from the audit in `design-system.md`: controls vanish over bright worlds; Tab does nothing while they are hidden.
 9. **The exam** (`tools/exam`) still fails: two pairs of songs measure too alike, 16 of 20 expectations are met. Of ten songs four are still set in a city (it was five).

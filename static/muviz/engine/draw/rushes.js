@@ -27,19 +27,21 @@ export async function review({ renderer, film, stage, ear, tries = 5, budget = 1
     for (let y = 0; y < LOOK.height; y++) for (let x = 0; x < LOOK.width; x++) for (let c = 0; c < 4; c++) small[(y * LOOK.width + x) * 4 + c] = (raw(2 * x, 2 * y, c) + raw(2 * x + 1, 2 * y, c) + raw(2 * x, 2 * y + 1, c) + raw(2 * x + 1, 2 * y + 1, c)) / 4;
     // Once more with nothing but the hero.
     const others = stage.scene.children.filter((o) => o.visible && !o.isLight && !stage.hero.objects.includes(o)); for (const o of others) o.visible = false; draw(); const alone = await share(); for (const o of others) o.visible = true;
-    const hero = { alone, seen }, wrong = faults(measure(small), { dark: DARK.has(arc[shot.part]?.role), hero }); found.seen++; return { wrong, blame: blame(wrong, hero) };
+    const hero = { alone, seen }, m = measure(small), wrong = faults(m, { dark: DARK.has(arc[shot.part]?.role), hero }); found.seen++; return { wrong, blame: blame(wrong, hero), bright: m.bright };
   };
+  if (stage.letters) stage.letters.quiet = true; // words come later; now it is about the place
   renderer.setSize(W, H, false); film.camera.aspect = W / H;
   try {
     for (let i = 0; i < operator.shots.length; i++) {
       let best = null; const first = operator.shots[i];
       for (let k = 0; k < tries; k++) {
         if (k && performance.now() - start > budget) break; if (k) operator.again(i); const shot = operator.shots[i], r = { shot, wrong: [], blame: 0 };
-        for (const at of MOMENTS) { const one = await look(shot, at); r.wrong.push(...one.wrong); r.blame += one.blame; if (best && r.blame >= best.blame) break; } // no need to see more of a place that has lost already
+        for (const at of MOMENTS) { const one = await look(shot, at); r.wrong.push(...one.wrong); r.blame += one.blame; (r.light ??= []).push(one.bright); if (best && r.blame >= best.blame) break; } // no need to see more of a place that has lost already
         if (!best || r.blame < best.blame) best = r; if (!best.wrong.length || (k > 1 && best.blame < 1.5)) break; // a small fault may stay
       }
+      best.shot.bright = best.light.reduce((a, b) => a + b, 0) / best.light.length; // so that words know what they will stand against
       operator.shots[i] = best.shot; if (best.shot !== first) found.again++; if (best.wrong.length) found.left.push({ shot: i, from: +best.shot.from.toFixed(1), wrong: [...new Set(best.wrong)] });
     }
-  } finally { sheet.dispose(); renderer.setSize(was.x, was.y, false); film.camera.aspect = aspect; film.known = stage.heroSeen = false; found.ms = Math.round(performance.now() - start); }
+  } finally { if (stage.letters) stage.letters.quiet = false; sheet.dispose(); renderer.setSize(was.x, was.y, false); film.camera.aspect = aspect; film.known = stage.heroSeen = false; found.ms = Math.round(performance.now() - start); }
   return found;
 }

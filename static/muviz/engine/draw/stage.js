@@ -6,6 +6,7 @@ import { Matter } from './matter.js';
 import { lightAt } from '../air.js';
 import { geometryOf } from './shape.js';
 import { actor } from './actor.js';
+import { Letters } from './letters.js';
 
 const { mix: mix3, uniformArray, int, floor, cross, normalize, positionGeometry, normalGeometry, transformNormalToView, uniform, vec2, vec3, vec4, float, attribute, positionLocal, normalLocal, modelWorldMatrix, uv, mrt, sin, cos, fract, smoothstep, length, instancedBufferAttribute, cameraViewMatrix, cameraProjectionMatrix, varying, mod, exp } = TSL;
 
@@ -40,6 +41,7 @@ export class Stage {
     this.towers = new Crowd(world.kits.towers, m.solid, world.towers, { near: 5, far: 90, reach: 460 }); this.small = new Crowd(world.kits.small, m.solid, world.small, { near: world.ground === 'field' ? 46 : 22, far: world.ground === 'field' ? 420 : 240, reach: 130, big: 0.07 }); this.bridges = new Crowd(world.kits.bridges, m.solid, world.bridges, { near: 5, far: 40, reach: 330, big: 0.4 }); this.scene.add(...this.towers.meshes, ...this.small.meshes, ...this.bridges.meshes); this.soil = m.make({ floor: true, water: world.ground === 'water' });
     const place = world.place; for (const [name, rgb] of Object.entries(place.colours)) m[name].value.set(...rgb); m.wet.value = Math.max(L.wetness, place.slick ?? 0); m.mirror.value = { water: 1, ice: 0.6, city: 0.75 }[world.ground] ?? 0; m.puddles.value = world.ground === 'city' ? 1 : 0;
     this.sun = new DirectionalLight(new Color(0.55, 0.92, 1), 1.6); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 1, far: 620 }); this.sun.shadow.normalBias = 0.12; this.sky = new HemisphereLight(0x4a9ab8, 0x081420, 0.6); this.scene.add(this.sun, this.sun.target, this.sky);
+    if (world.verse) { this.letters = new Letters(world, film); this.scene.add(...this.letters.objects); }
     this.patches = new Map(); this.hero = actor(world.hero, world, film, m); this.scene.add(...this.hero.objects); if (world.rails) { this.rails = new Crowd(world.rails.kits, m.solid, world.rails.items, { near: 14, far: 40, reach: 200, big: 0.12 }); this.scene.add(...this.rails.meshes); } this.makeDust(dice(world.seed + 5)); if (world.thread) this.makeThread(); if (world.fish) this.makeFish(world.fish, dice(world.seed + 9));
   }
 
@@ -87,16 +89,18 @@ export class Stage {
     this.sun.color.setRGB(...a.sun); this.sun.intensity = a.strength * L.open; const under = this.world.ground === 'deep'; this.sky.color.setRGB(...a.top.map((v, i) => (under ? v : v + 0.9 * a.level[i]))); this.sky.groundColor.setRGB(...a.level); this.sky.intensity = a.sky * 2.2 * L.open; this.matter.glow.value = 7.5 * L.lamps * (1 + 0.35 * score.hit); this.dustGlow.value = 0.4 * L.open * (1 + 2.2 * score.hat); if (this.spark) set(this.spark, a.spark); set(this.matter.skyTop, a.top, L.open); set(this.matter.skyLevel, a.level, L.open); set(this.matter.sunColour, a.sun, L.open * (0.25 + a.disc)); this.matter.sunAt.value.copy(F.sunDir.value);
   }
 
+  /** Everything that has to be fetched before the first picture. */
+  async ready() { await this.letters?.ready(); }
   /** eye: from the operator. music: what the song is doing now. */
   update(t, eye, music) {
     const score = this.world.score.at(t, music); this.lit(t, music, eye, score); const lampy = this.breath.lamps, warm = this.world.air.warmLamps;
-    const h = this.world.way.at(t), film = this.film; if (!this.heroSeen || Math.abs(t - (this.lastT ?? t)) > 0.5) this.hero.restart(); this.heroSeen = true; this.lastT = t;
+    const h = this.world.way.at(t), film = this.film; if (!this.heroSeen || Math.abs(t - (this.lastT ?? t)) > 0.5) { this.hero.restart(); this.letters?.restart(); } this.heroSeen = true; this.lastT = t;
     this.hero.update({ t, h, music, score, light: this.breath, air: this.world.air, warm, sun: film.sunDir.value }); const lamps = [...this.hero.lamps];
     if (this.threadAt) for (const k of [2.2, 4.4, 7.5]) { const p = this.threadAt(t + k + this.from.value - 0.6); lamps.push({ x: p[0], y: p[1], z: p[2], reach: 40, r: 1, g: 0.82, b: 0.48, strength: 34 * lampy * (0.2 + 1.2 * score.voice) }); }
     for (const l of this.world.lamps || []) { const d = Math.hypot(l.x - eye.p[0], l.z - eye.p[2]); if (d < 190) lamps.push({ ...l, r: warm[0], g: warm[1], b: warm[2], strength: l.strength * lampy * 1.6 }); }
     if (this.clock) { this.from.value = 0.4 + Math.max(10, this.world.hero.size * 0.6) / Math.max(1, h.speed); this.clock.value = t; this.voice.value = score.voice * 1.25; } this.matter.time.value = t; film.time.value = t;
     this.sun.target.position.set(eye.p[0] + eye.f[0] * 60, eye.p[1], eye.p[2] + eye.f[2] * 60); this.sun.position.copy(film.sunDir.value).multiplyScalar(260).add(this.sun.target.position); this.sun.target.updateMatrixWorld();
     // The lens leans in on the kick and back on the snare.
-    if (this.fish) this.swim(t, score); this.ground(eye); this.triangles = this.towers.update(eye) + this.small.update(eye) + this.bridges.update(eye) + (this.rails?.update(eye) || 0) + this.hero.triangles; const c = film.camera; c.position.set(...eye.p); c.up.set(...eye.u); c.fov = eye.fov * (1 - 0.035 * score.hit + 0.018 * score.answer - 0.10 * score.burst); c.lookAt(eye.p[0] + eye.f[0], eye.p[1] + eye.f[1], eye.p[2] + eye.f[2]); c.updateProjectionMatrix(); c.updateMatrixWorld(); film.light(lamps); film.sharp.value = eye.focus; film.depthOfField.value = Math.max(3, eye.focus * 0.8); film.bokeh.value = eye.open * 1.5;
+    if (this.fish) this.swim(t, score); this.ground(eye); this.triangles = this.towers.update(eye) + this.small.update(eye) + this.bridges.update(eye) + (this.rails?.update(eye) || 0) + this.hero.triangles; const c = film.camera; c.position.set(...eye.p); c.up.set(...eye.u); c.fov = eye.fov * (1 - 0.035 * score.hit + 0.018 * score.answer - 0.10 * score.burst); c.lookAt(eye.p[0] + eye.f[0], eye.p[1] + eye.f[1], eye.p[2] + eye.f[2]); c.updateProjectionMatrix(); c.updateMatrixWorld(); if (this.letters) { this.letters.update(t, eye, score); lamps.push(...this.letters.lamps); } film.light(lamps); film.sharp.value = eye.focus; film.depthOfField.value = Math.max(3, eye.focus * 0.8); film.bokeh.value = eye.open * 1.5;
   }
 }
