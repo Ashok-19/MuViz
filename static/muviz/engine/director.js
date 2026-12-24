@@ -60,7 +60,7 @@ const BEATS = {
   leave: (w) => `It sets out. Far off, for the first time, we see ${w.goal}.`,
   // The road never says the same thing twice: each stretch adds something, and the last ones bring the trouble close.
   travel: (w, b) => [
-    `It ${w.move} on. ${capital(w.now)}.`, `Other ${w.many} cross its way, look like company, and turn off.`, `The road has left marks on it, but ${w.mark} still holds.`,
+    `It ${w.move} on. ${capital(w.now)}.`, `Other ${w.many} cross its way, look like company, and turn off.`, `The road has left marks on it, but it has not lost ${w.mark}.`,
     `${capital(w.goal)} shows itself for a moment, nearer than it was.`, `${capital(w.force)} is all around now. There is no going back.`, `It is almost there, and almost done for.`,
   ][Math.min(b.nth, 5)],
   return: (w, b) => `The same road, further along: ${w.motif} again, ${b.again > 1 ? 'everywhere now' : 'larger than before'}.`,
