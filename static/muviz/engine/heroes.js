@@ -1,0 +1,32 @@
+// Who can be on the stage. The director picks a hero by name; this says how it is made and how it wants to be led and filmed.
+// Pure numbers, like the rest of the world: draw/actor.js puts it in front of the camera.
+import * as creatures from './grow/creatures.js';
+import * as machines from './grow/machines.js';
+import * as flyers from './grow/flyers.js';
+
+/**
+ * moves    how draw/actor.js moves it: 'swim' (one bending body), 'bones' (rigid parts), 'sheets' (corners worked out for every moment)
+ * size     metres that count as its length when the camera chooses a distance    rise, back: from its own place to its middle
+ * pace     metres a second in the calmest and in the strongest part              lift: how much of the usual height it flies at; 0 rolls or walks
+ * aisle    how far towers stay away from its way                                 stand: how high its own place is above its feet
+ */
+const HEROES = {
+  whale: { make: (r, laws) => creatures.whale(r, laws, { length: 24, detail: 1 }), moves: 'swim', size: 24, pace: [2.2, 8], lift: 1, aisle: 24 },
+  car: { make: machines.car, moves: 'bones', size: 5.5, rise: 0.8, pace: [5, 14], lift: 0, aisle: 13 },
+  train: { make: machines.train, moves: 'bones', size: 15, rise: 2.4, back: -10, pace: [5, 14], lift: 0, stand: 0.3, aisle: 14 },
+  machine: { make: machines.walker, moves: 'bones', size: 11, rise: 4.8, pace: [1.6, 3.6], lift: 0, aisle: 17 },
+  drum: { make: machines.drum, moves: 'bones', size: 6, rise: 2.3, pace: [2, 7], lift: 0, aisle: 13 },
+  cloth: { make: flyers.cloth, moves: 'sheets', size: 14, back: 4, pace: [2.5, 9], lift: 0.7, aisle: 20 },
+  masks: { make: flyers.dancer, moves: 'sheets', size: 10, pace: [1.5, 5], lift: 0.5, aisle: 17 },
+  letters: { make: flyers.pages, moves: 'sheets', size: 14, back: 7, pace: [2.5, 9], lift: 0.7, aisle: 20 },
+  lantern: { make: flyers.lantern, moves: 'sheets', size: 7, pace: [1.5, 5], lift: 0.7, aisle: 17 },
+  bird: { make: flyers.bird, moves: 'sheets', size: 11, pace: [4, 10], lift: 1, aisle: 22 },
+  wolf: { make: flyers.wolf, moves: 'sheets', size: 11, back: 1.5, pace: [3, 9], lift: 0, stand: 3.4, aisle: 15 },
+};
+/** The names a director may cast. */
+export const READY = Object.keys(HEROES);
+
+export function heroOf(name, r, laws) {
+  const h = HEROES[name]; if (!h) throw new Error(`nobody can play "${name}" yet`);
+  return { rise: 0, back: 0, stand: 0, ...h, name, shape: h.make(r, laws) };
+}

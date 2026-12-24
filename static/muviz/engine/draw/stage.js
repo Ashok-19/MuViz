@@ -4,12 +4,10 @@ import { TSL, BufferGeometry, BufferAttribute, InstancedMesh, InstancedBufferAtt
 import { dice, mix, wander } from '../../voyage/maths.js';
 import { Matter } from './matter.js';
 import { lightAt } from '../air.js';
+import { geometryOf } from './shape.js';
+import { actor } from './actor.js';
 
 const { mix: mix3, uniformArray, int, floor, cross, normalize, positionGeometry, normalGeometry, transformNormalToView, uniform, vec2, vec3, vec4, float, attribute, positionLocal, normalLocal, modelWorldMatrix, uv, mrt, sin, cos, fract, smoothstep, length, instancedBufferAttribute, cameraViewMatrix, cameraProjectionMatrix, varying, mod, exp } = TSL;
-
-export function geometryOf(shape) {
-  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(shape.position, 3)); g.setAttribute('normal', new BufferAttribute(shape.normal, 3)); g.setAttribute('tone', new BufferAttribute(shape.tone, 4)); g.setIndex(new BufferAttribute(shape.index, 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
-}
 
 /** Many copies of a few shapes, each in a near and a far version. */
 class Crowd {
@@ -38,19 +36,8 @@ export class Stage {
     this.world = world; this.film = film; this.scene = new Scene(); const m = this.matter = new Matter(), L = world.laws; Object.assign(m, {}); m.age.value = L.age; m.wet.value = L.wetness; m.green.value = 0.25 + 0.75 * L.growth; m.awake.value = mix(0.62, 0.3, L.age);
     this.towers = new Crowd(world.kits.towers, m.solid, world.towers, { near: 5, far: 90, reach: 460 }); this.small = new Crowd(world.kits.small, m.solid, world.small, { near: 22, far: 240, reach: 130, big: 0.07 }); this.bridges = new Crowd(world.kits.bridges, m.solid, world.bridges, { near: 5, far: 40, reach: 330, big: 0.4 }); this.scene.add(...this.towers.meshes, ...this.small.meshes, ...this.bridges.meshes); this.soil = m.make({ floor: true });
     this.sun = new DirectionalLight(new Color(0.55, 0.92, 1), 1.6); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 1, far: 620 }); this.sun.shadow.normalBias = 0.12; this.sky = new HemisphereLight(0x4a9ab8, 0x081420, 0.6); this.scene.add(this.sun, this.sun.target, this.sky);
-    this.patches = new Map(); this.makeHero(world.hero); this.makeDust(dice(world.seed + 5)); if (world.thread) this.makeThread(); if (world.fish) this.makeFish(world.fish, dice(world.seed + 9));
+    this.patches = new Map(); this.hero = actor(world.hero, world, film, m); this.scene.add(...this.hero.objects); if (world.rails) { this.rails = new Crowd(world.rails.kits, m.solid, world.rails.items, { near: 14, far: 40, reach: 200, big: 0.12 }); this.scene.add(...this.rails.meshes); } this.makeDust(dice(world.seed + 5)); if (world.thread) this.makeThread(); if (world.fish) this.makeFish(world.fish, dice(world.seed + 9));
   }
-
-  /** The hero swims, or beats its wings, or rolls: its body is bent in the graphics card, and the same bend is known here for its lamps. */
-  makeHero(hero) {
-    const g = geometryOf(hero.shape), H = hero.length / 2; this.beat = uniform(0); this.much = uniform(1); this.model = uniform(new Matrix4()); this.modelWas = uniform(new Matrix4()); this.beatWas = uniform(0); const material = this.matter.make({ living: true });
-    // The tail does most of it, the head answers a little; a wave runs from nose to tail.
-    const bend = (z, beat) => { const back = z.div(H).oneMinus().mul(0.5).clamp(0, 1.2); return sin(beat.sub(back.mul(2.6))).mul(back.pow(2).mul(0.115).add(0.012)).mul(hero.length).mul(this.much); };
-    const slope = (z, beat) => bend(z.add(0.05), beat).sub(bend(z.sub(0.05), beat)).div(0.1), p = positionLocal, moved = (beat) => p.add(vec3(0, bend(p.z, beat), 0).add(vec3(0, 0, p.y.mul(slope(p.z, beat)).negate())));
-    material.positionNode = moved(this.beat); const film = this.film; const a = film.now.mul(this.model.mul(vec4(moved(this.beat), 1))), b = film.before.mul(this.modelWas.mul(vec4(moved(this.beatWas), 1))), va = varying(a), vb = varying(b);
-    material.mrtNode = mrt({ velocity: vec4(va.xy.div(va.w).sub(vb.xy.div(vb.w)), 0, 1) }); this.hero = new Mesh(g, material); this.hero.castShadow = this.hero.receiveShadow = true; this.hero.frustumCulled = false; this.hero.matrixAutoUpdate = false; this.scene.add(this.hero); this.heroData = hero; void normalLocal; void attribute; void modelWorldMatrix; void cos;
-  }
-  bendAt(z, beat) { const H = this.heroData.length / 2, back = Math.min(1.2, Math.max(0, (1 - z / H) * 0.5)); return Math.sin(beat - back * 2.6) * (back * back * 0.115 + 0.012) * this.heroData.length * this.much.value; }
 
   /** What floats in the medium, near the camera: it shows that there is something between things, and which way it moves. */
   makeDust(r) {
@@ -67,7 +54,7 @@ export class Stage {
     for (let i = 0; i <= n; i++) { const p = this.threadAt(i / n * T); for (let k = 0; k < 2; k++) { pos.set(p, (i * 2 + k) * 3); side[i * 2 + k] = k * 2 - 1; when[i * 2 + k] = i / n * T; } if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2); }
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('side', new BufferAttribute(side, 1)); g.setAttribute('when', new BufferAttribute(when, 1)); g.setIndex(idx); const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, side: 2 }); this.clock = uniform(0); this.voice = uniform(0.5);
     const s = attribute('side', 'float'), w = attribute('when', 'float'), v = cameraViewMatrix.mul(vec4(positionLocal, 1)), wide = float(0.10); m.vertexNode = cameraProjectionMatrix.mul(v.add(vec4(0, s.mul(wide), 0, 0))); const ahead = varying(w.sub(this.clock)), across = varying(s); this.spark = uniform(new Vector3(1, 0.86, 0.6));
-    const shine = smoothstep(0.6, 2.2, ahead).mul(smoothstep(15, 6, ahead)), beads = sin(ahead.mul(9).sub(this.clock.mul(3))).mul(0.3).add(0.7); m.colorNode = vec4(this.spark.mul(9).mul(this.voice.mul(0.8).add(0.35)).mul(beads), shine.mul(smoothstep(1, 0, across.abs()).pow(1.5))); const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; this.scene.add(mesh); this.thread = mesh;
+    this.from = uniform(0.6); const shine = smoothstep(this.from, this.from.add(1.6), ahead).mul(smoothstep(15, 6, ahead)), beads = sin(ahead.mul(9).sub(this.clock.mul(3))).mul(0.3).add(0.7); m.colorNode = vec4(this.spark.mul(9).mul(this.voice.mul(0.8).add(0.35)).mul(beads), shine.mul(smoothstep(1, 0, across.abs()).pow(1.5))); const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; this.scene.add(mesh); this.thread = mesh;
   }
 
   /** Shoals: each fish circles its own way round a centre that wanders beside the hero. All of it is worked out on the graphics card. */
@@ -95,14 +82,12 @@ export class Stage {
   /** eye: from the operator. music: what the song is doing now. */
   update(t, eye, music) {
     this.lit(t, music, eye); const lampy = this.breath.lamps, warm = this.world.air.warmLamps;
-    const h = this.world.way.at(t), ahead = this.world.way.at(t + 0.9), climb = Math.atan2(ahead.y - h.y, Math.hypot(ahead.x - h.x, ahead.z - h.z) || 1), bank = Math.max(-0.5, Math.min(0.5, (ahead.heading - h.heading) * -1.6)), film = this.film;
-    this.modelWas.value.copy(this.heroSeen ? this.model.value : new Matrix4()); this.beatWas.value = this.beat.value; this.stroke = (this.stroke ?? 0) + (this.lastT === undefined ? 0 : Math.max(0, t - this.lastT) * (0.9 + 0.11 * h.speed)); this.lastT = t; this.beat.value = this.world.beatAt ? this.world.beatAt(t) : this.stroke;
-    const M = this.hero.matrix.compose(new Vector3(h.x, h.y, h.z), new Quaternion().setFromEuler(new Euler(-climb * 0.8, h.heading, bank, 'YXZ')), new Vector3(1, 1, 1)); this.hero.matrixWorld.copy(M); this.model.value.copy(M); if (!this.heroSeen) { this.modelWas.value.copy(M); this.heroSeen = true; }
-    const lamps = []; const breath = 0.55 + 0.6 * music.voice + 0.35 * music.level, v = new Vector3(); for (const [i, l] of this.heroData.lights.entries()) { v.set(l[0], l[1] + this.bendAt(l[2], this.beat.value) + 0.25, l[2]).applyMatrix4(M); lamps.push({ x: v.x, y: v.y, z: v.z, reach: 30, r: warm[0], g: warm[1] * 1.08, b: warm[2] * 1.2, strength: 17 * lampy * breath * (0.7 + 0.3 * Math.sin(t * 0.8 + i * 1.7)) }); }
-    if (this.threadAt) for (const k of [2.2, 4.4, 7.5]) { const p = this.threadAt(t + k); lamps.push({ x: p[0], y: p[1], z: p[2], reach: 40, r: 1, g: 0.82, b: 0.48, strength: 30 * lampy * (0.4 + music.voice) }); }
+    const h = this.world.way.at(t), film = this.film; if (!this.heroSeen || Math.abs(t - (this.lastT ?? t)) > 0.5) this.hero.restart(); this.heroSeen = true; this.lastT = t;
+    this.hero.update({ t, h, music, light: this.breath, air: this.world.air, warm, sun: film.sunDir.value }); const lamps = [...this.hero.lamps];
+    if (this.threadAt) for (const k of [2.2, 4.4, 7.5]) { const p = this.threadAt(t + k + this.from.value - 0.6); lamps.push({ x: p[0], y: p[1], z: p[2], reach: 40, r: 1, g: 0.82, b: 0.48, strength: 30 * lampy * (0.4 + music.voice) }); }
     for (const l of this.world.lamps || []) { const d = Math.hypot(l.x - eye.p[0], l.z - eye.p[2]); if (d < 190) lamps.push({ ...l, r: warm[0], g: warm[1], b: warm[2], strength: l.strength * lampy * 1.6 }); }
-    if (this.clock) { this.clock.value = t; this.voice.value = music.voice; } this.matter.time.value = t; film.time.value = t;
+    if (this.clock) { this.from.value = 0.4 + Math.max(10, this.world.hero.size * 0.6) / Math.max(1, h.speed); this.clock.value = t; this.voice.value = music.voice; } this.matter.time.value = t; film.time.value = t;
     this.sun.target.position.set(eye.p[0] + eye.f[0] * 60, eye.p[1], eye.p[2] + eye.f[2] * 60); this.sun.position.copy(film.sunDir.value).multiplyScalar(260).add(this.sun.target.position); this.sun.target.updateMatrixWorld();
-    if (this.fish) this.swim(t); this.ground(eye); this.triangles = this.towers.update(eye) + this.small.update(eye) + this.bridges.update(eye) + this.hero.geometry.index.count / 3; const c = film.camera; c.position.set(...eye.p); c.up.set(...eye.u); c.fov = eye.fov; c.lookAt(eye.p[0] + eye.f[0], eye.p[1] + eye.f[1], eye.p[2] + eye.f[2]); c.updateProjectionMatrix(); c.updateMatrixWorld(); film.light(lamps); film.sharp.value = eye.focus; film.depthOfField.value = Math.max(3, eye.focus * 0.8); film.bokeh.value = eye.open * 1.5;
+    if (this.fish) this.swim(t); this.ground(eye); this.triangles = this.towers.update(eye) + this.small.update(eye) + this.bridges.update(eye) + (this.rails?.update(eye) || 0) + this.hero.triangles; const c = film.camera; c.position.set(...eye.p); c.up.set(...eye.u); c.fov = eye.fov; c.lookAt(eye.p[0] + eye.f[0], eye.p[1] + eye.f[1], eye.p[2] + eye.f[2]); c.updateProjectionMatrix(); c.updateMatrixWorld(); film.light(lamps); film.sharp.value = eye.focus; film.depthOfField.value = Math.max(3, eye.focus * 0.8); film.bokeh.value = eye.open * 1.5;
   }
 }

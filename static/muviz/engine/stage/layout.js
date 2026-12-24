@@ -4,8 +4,9 @@ import { clamp, mix, dice, wander } from '../../voyage/maths.js';
 
 const patch = (x, z, seed) => 0.5 + 0.5 * wander(x / 70 + 0.37 * wander(z / 55, seed + 3), seed) * 0.6 + 0.5 * wander(z / 62, seed + 1) * 0.4;
 
-/** way: the route. kit: how many towers, bridges and so on there are to choose from. Returns lists of { kit, x, y, z, turn, size, far }. */
-export function layout({ way, laws, seed, kit, ground, corridor = 24 }) {
+/** way: the route. kit: how many towers, bridges and so on there are to choose from. clear: metres on both sides of the way that
+    nothing may lie on. Returns lists of { kit, x, y, z, turn, size, far }. */
+export function layout({ way, laws, seed, kit, ground, corridor = 24, clear = 0 }) {
   const r = dice(seed * 71 + 3), bridges = [], dense = laws.density ?? 0.5, order = laws.order ?? 0.5, towers = [], small = [], step = mix(17, 10, dense), rows = [corridor + 9, corridor + 34, corridor + 72, corridor + 125, corridor + 200], end = way.map.duration + 8;
   for (let t = -6, far = 0, last = null; t < end; t += 0.5) {
     const h = way.at(Math.max(0, t)), back = Math.min(0, t) * 12, x0 = h.x + Math.sin(h.heading) * back, z0 = h.z + Math.cos(h.heading) * back; if (last) far += Math.hypot(x0 - last[0], z0 - last[1]); last = [x0, z0]; if (far < step && t > -6) continue; far = 0;
@@ -20,7 +21,7 @@ export function layout({ way, laws, seed, kit, ground, corridor = 24 }) {
     // Small things keep company: where one has taken hold, others follow. Between the groups the floor stays bare.
     for (let q = 0; q < 3; q++) {
       const off = r.side() * mix(5, corridor + 26, r()), along = (r() - 0.5) * step * 2, cx = x0 + sx * off + Math.sin(h.heading) * along, cz = z0 + sz * off + Math.cos(h.heading) * along, first = r.int(0, kit.small - 1), n = r.int(3, 5 + Math.round(9 * dense + 5 * (laws.growth ?? 0.5)));
-      for (let k = 0; k < n; k++) { const a = r() * 6.283, d = 9 * Math.sqrt(r()), x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d; small.push({ kit: r.yes(0.55) ? first : r.int(0, kit.small - 1), x, z, y: ground(x, z) - 0.15, turn: r() * 6.283, size: mix(0.35, k ? 0.95 : 1.7, r()), luck: r() }); }
+      for (let k = 0; k < n; k++) { const a = r() * 6.283, d = 9 * Math.sqrt(r()), x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d; if (clear && way.distanceTo(x, z) < clear) continue; small.push({ kit: r.yes(0.55) ? first : r.int(0, kit.small - 1), x, z, y: ground(x, z) - 0.15, turn: r() * 6.283, size: mix(0.35, k ? 0.95 : 1.7, r()), luck: r() }); }
     }
   }
   // Bridges between neighbours, and now and then one high across the way: to pass under something is to have been somewhere.

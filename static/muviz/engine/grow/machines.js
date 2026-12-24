@@ -2022,7 +2022,7 @@ export function train(r, laws, { cars = 2, detail = 1 } = {}) {
     s.as(FINISH.iron, () => s.on('car' + k, () => s.rod([0, 1.1, z + 0.45], [0, 1.1, z - 0.75], 0.09, detail ? 7 : 3, s.tone(KIND.metal, 0.5))));
   }
   const chimney = [0, 4.55, nose - 6.3 + 4.05];
-  return deliver(s, 'train', { length: total, colours: { livery: colour }, smoke: { from: chimney, bone: s.id('loco') }, beam: { from: s.lamps.find((l) => l.kind === 'beam').p, dir: unit([0, -0.05, 1]), bone: s.id('loco') } });
+  return deliver(s, 'train', { length: total, colours: { livery: colour, chrome: [0.17, 0.165, 0.16] }, smoke: { from: chimney, bone: s.id('loco') }, beam: { from: s.lamps.find((l) => l.kind === 'beam').p, dir: unit([0, -0.05, 1]), bone: s.id('loco') } });
 }
 
 /** The line it runs on: rails, sleepers that are no two alike, and broken stone between them. Centred, along z. */

@@ -18,10 +18,10 @@ function call({ likes = {}, images = {} }, profile) {
 }
 
 /** One way to cast the story. Null when the pieces don't belong together. */
-function cast(r, calls) {
+function cast(r, calls, can) {
   // Strong calls are chosen far more often, but nothing is ruled out: that is where surprises come from.
   const choose = (kind, keys) => { const odds = {}; for (const k of keys) odds[k] = Math.exp(1.5 * calls[kind][k]); return r.pick(odds); };
-  const hero = choose('heroes', Object.keys(HEROES)), ground = choose('grounds', HEROES[hero].on), want = choose('wants', Object.keys(WANTS));
+  const hero = choose('heroes', can), ground = choose('grounds', HEROES[hero].on), want = choose('wants', Object.keys(WANTS));
   if (CANNOT[want]?.includes(hero)) return null;
   const goals = WANTS[want].goals.filter((g) => !GOAL_ON[g] || GOAL_ON[g].includes(ground)); if (!goals.length) return null;
   const motifs = Object.keys(MOTIFS).filter((m) => MOTIFS[m].on.includes(ground));
@@ -104,13 +104,14 @@ function shotsOf(arc, bars, traits, r) {
   return out;
 }
 
-/** profile: from understand(). map: the song. seed: from the sound itself. others: the casts already given to the listener's other songs. */
-export function direct({ profile, map, seed, others = [], tries = 400 }) {
+/** profile: from understand(). map: the song. seed: from the sound itself. others: the casts already given to the listener's other songs.
+    can: the heroes that somebody can play. */
+export function direct({ profile, map, seed, others = [], can = Object.keys(HEROES), tries = 400 }) {
   const calls = {}; for (const [kind, table] of Object.entries({ heroes: HEROES, grounds: GROUNDS, hours: HOURS, wants: WANTS, ends: ENDS, motifs: MOTIFS })) calls[kind] = Object.fromEntries(Object.entries(table).map(([k, v]) => [k, call(v, profile)]));
   calls.forces = Object.fromEntries(Object.entries(FORCES).map(([k, v]) => [k, call({ images: v.image }, profile)]));
   wear(calls, others);
   const r = dice(seed * 97 + 13); let best = null, top = -Infinity;
-  for (let i = 0; i < tries; i++) { const c = cast(r, calls); if (!c) continue; const s = judge(c, calls) + 0.8 * r(); if (s > top) { top = s; best = c; } }
+  for (let i = 0; i < tries; i++) { const c = cast(r, calls, can); if (!c) continue; const s = judge(c, calls) + 0.8 * r(); if (s > top) { top = s; best = c; } }
 
   const H = HEROES[best.hero], G = GROUNDS[best.ground], F = FORCES[best.force], E = ENDS[best.end];
   const w = { hero: `the ${H.short}`, Hero: `The ${H.short}`, many: H.many, move: H.move, mark: H.mark, way: G.way, ground: G.say, goal: best.goal, force: F.say, now: F.now, grown: F.grown, motif: MOTIFS[best.motif].say };

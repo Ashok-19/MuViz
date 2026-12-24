@@ -18,9 +18,9 @@ const MOVES = {
 };
 
 export class Operator {
-  /** way: where the hero goes. shots: from the director. hero: its length. solids: upright cylinders { x, z, radius, top }. ground(x, z). */
+  /** way: where the hero goes. shots: from the director. hero: { size, rise, back }, see heroes.js. solids: upright cylinders { x, z, radius, top }. ground(x, z). */
   constructor({ way, shots, hero, solids, ground, seed }) {
-    Object.assign(this, { way, hero, ground, seed }); this.grid = new Map();
+    Object.assign(this, { way, hero: hero.size, rise: hero.rise, back: hero.back, ground, seed }); this.grid = new Map();
     for (const s of solids) for (let i = Math.floor((s.x - s.radius) / 40); i <= Math.floor((s.x + s.radius) / 40); i++) for (let j = Math.floor((s.z - s.radius) / 40); j <= Math.floor((s.z + s.radius) / 40); j++) { const k = i + ':' + j; if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(s); }
     this.solids = solids; let last = null; this.shots = shots.map((shot, i) => (last = this.stand(shot, dice(seed * 131 + i * 977), last)));
   }
@@ -40,7 +40,7 @@ export class Operator {
     for (const nearer of [1, 0.7, 0.45]) { if (top > -0.4) break; for (let k = 0; k < 60; k++) {
       const c = { ...shot, how, fov: fov * r.in(0.92, 1.08), far: away * this.hero * nearer * r.in(0.8, 1.25), side: r.side(), around: r.in(...how.around), up: r.in(...how.up), aside: r.in(0.12, 0.3) * (shot.heroSide === 'left' ? 1 : -1), roll: r.in(-0.03, 0.03), luck: r.int(0, 9999) }; let s = 0.6 * r();
       for (const u of [0.02, 0.35, 0.7, 0.98]) {
-        const v = this.look(c, mix(shot.from, shot.to, u)), h = this.way.at(mix(shot.from, shot.to, u)), H = [h.x, h.y, h.z], floor = this.ground(v.p[0], v.p[2]);
+        const v = this.look(c, mix(shot.from, shot.to, u)), H = this.middle(this.way.at(mix(shot.from, shot.to, u))), floor = this.ground(v.p[0], v.p[2]);
         if (v.p[1] < floor + 1.2) s -= 4; if (this.inside(v.p, 2.5)) s -= 9; if (this.blocked(v.p, H)) s -= 3;
         // The land must not stand between us and the hero, nor fill the lower half of the picture from close by.
         s -= this.buried(v, H) * 3 + this.crowded(v) * 2.6;
@@ -64,9 +64,12 @@ export class Operator {
   }
   inside(p, margin) { return (this.grid.get(Math.floor(p[0] / 40) + ':' + Math.floor(p[2] / 40)) || []).some((s) => p[1] < s.top + margin && p[1] > s.low - margin && Math.hypot(p[0] - s.x, p[2] - s.z) < s.radius + margin); }
 
+  /** The middle of the hero, which is what a camera looks at. */
+  middle(h) { return [h.x - Math.sin(h.heading) * this.back, h.y + this.rise, h.z - Math.cos(h.heading) * this.back]; }
+
   /** Where the camera is and how it looks, for one shot at a moment. */
   look(c, t) {
-    const h = this.way.at(t), how = c.how, u = clamp((t - c.from) / Math.max(0.1, c.to - c.from)), e = how.fast ? 1 - (1 - u) ** 4 : smooth(0, 1, u) * 0.6 + u * 0.4, centre = [h.x, h.y, h.z];
+    const h = this.way.at(t), how = c.how, u = clamp((t - c.from) / Math.max(0.1, c.to - c.from)), e = how.fast ? 1 - (1 - u) ** 4 : smooth(0, 1, u) * 0.6 + u * 0.4, centre = this.middle(h);
     const angle = h.heading + c.side * (c.around + (how.swing || 0) * (e - 0.5) + (how.drift || 0) * (e - 0.5)), out = how.out ? mix(how.out[0], how.out[1], e) : 1, lift = c.up + (how.lift || 0) * e, d = c.far * out, ce = Math.cos(lift);
     const p = [centre[0] + Math.sin(angle) * ce * d, centre[1] + Math.sin(lift) * d, centre[2] + Math.cos(angle) * ce * d], low = this.ground(p[0], p[2]) + 1.6; if (p[1] < low) p[1] = low;
     // Look past the hero, so that it stands to one side with room in front of it.

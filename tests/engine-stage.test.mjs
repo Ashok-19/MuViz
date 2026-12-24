@@ -29,7 +29,7 @@ test('nothing is built on the way, bridges cross above it, and the same seed bui
 });
 
 test('the camera never stands inside anything or under the ground, and the hero is seen', () => {
-  const p = profile({ tender: 0.8 }), treatment = direct({ profile: p, map: edm, seed: 21 }), w = new Way(edm, 21, { height: (t, x, z) => hills(x, z) + 14 }), places = layout({ way: w, laws: { density: 0.6 }, seed: 21, kit: { towers: 5, small: 6, bridges: 0 }, ground: hills }), solids = places.towers.map((o) => ({ x: o.x, z: o.z, radius: o.radius, low: -1e4, top: o.y + 60 * o.tall })), op = new Operator({ way: w, shots: treatment.shots, hero: 24, solids, ground: hills, seed: 21 }); let hidden = 0, all = 0;
+  const p = profile({ tender: 0.8 }), treatment = direct({ profile: p, map: edm, seed: 21 }), w = new Way(edm, 21, { height: (t, x, z) => hills(x, z) + 14 }), places = layout({ way: w, laws: { density: 0.6 }, seed: 21, kit: { towers: 5, small: 6, bridges: 0 }, ground: hills }), solids = places.towers.map((o) => ({ x: o.x, z: o.z, radius: o.radius, low: -1e4, top: o.y + 60 * o.tall })), op = new Operator({ way: w, shots: treatment.shots, hero: { size: 24, rise: 0, back: 0 }, solids, ground: hills, seed: 21 }); let hidden = 0, all = 0;
   for (let t = 0.2; t < edm.duration; t += 0.25) { const v = op.at(t), h = w.at(t); for (const n of [...v.p, ...v.f, ...v.u, v.fov, v.focus]) assert.ok(Number.isFinite(n)); assert.ok(!op.inside(v.p, 0), `inside a tower at ${t}`); assert.ok(v.p[1] > hills(v.p[0], v.p[2]) + 0.5, `under the ground at ${t}`); all++; if (op.blocked(v.p, [h.x, h.y, h.z])) hidden++; }
   assert.ok(hidden / all < 0.12, `the hero is hidden ${(hidden / all * 100).toFixed(0)}% of the time`);
 });

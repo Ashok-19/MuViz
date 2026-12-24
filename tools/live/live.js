@@ -9,6 +9,7 @@ import { readWords } from '../../static/muviz/engine/words.js';
 import { understand } from '../../static/muviz/engine/understand.js';
 import { direct } from '../../static/muviz/engine/director.js';
 import { lawsOf } from '../../static/muviz/engine/laws.js';
+import { READY } from '../../static/muviz/engine/heroes.js';
 import { buildWorld } from '../../static/muviz/engine/world.js';
 import { fingerprint } from '../../static/muviz/voyage/journey.js';
 import { Film } from '../../static/muviz/engine/draw/film.js';
@@ -25,7 +26,7 @@ async function begin(song, lrc) {
   $('choose').hidden = true; await say('Listening to the whole song…');
   const sound = await new OfflineAudioContext(2, 1, 22050).decodeAudioData(await song.arrayBuffer()), left = sound.getChannelData(0), right = sound.numberOfChannels > 1 ? sound.getChannelData(1) : left, map = analyse(left, right, 22050);
   await say('Understanding it…'); const title = song.name.replace(/\.\w+$/, ''), profile = understand({ map, measures: measure(left, right, 22050, map), words: readWords({ title, lines: lrc ? parseLrc(await lrc.text()) : [], duration: map.duration }) }), seed = fingerprint(map);
-  treatment = direct({ profile, map, seed }); await say(treatment.premise);
+  treatment = direct({ profile, map, seed, can: READY }); await say(treatment.premise);
   world = buildWorld({ map, treatment, laws: lawsOf(profile, treatment.cast.ground), seed }); renderer = new WebGPURenderer({ canvas: $('picture'), antialias: false, powerPreference: 'high-performance' }); await renderer.init(); renderer.shadowMap.enabled = true;
   camera = new PerspectiveCamera(40, 1, 0.25, 1400); size(); film = new Film(renderer, null, camera); stage = new Stage(world, film); film.open(stage.scene, stage.sun); ear = new SongEar(map); size(); draw(0, 1 / 30); for (let i = 0; i < 24; i++) pace.watch(await new Promise(requestAnimationFrame)); draw(0.05, 1 / 30);
   audio.src = URL.createObjectURL(song); $('ask').hidden = true; $('facts').hidden = false; audio.play().catch(() => { $('ask').hidden = false; $('say').textContent = 'Ready.'; $('choose').hidden = false; $('choose').textContent = 'Play'; $('choose').onclick = () => { $('ask').hidden = true; audio.play(); }; }); requestAnimationFrame(loop);
