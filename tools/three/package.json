@@ -1,0 +1,13 @@
+{
+  "name": "muviz-three",
+  "private": true,
+  "type": "module",
+  "description": "Packs the parts of Three.js that MuViz uses into one file, so that the app itself needs no build step.",
+  "scripts": {
+    "build": "esbuild entry.js --bundle --format=esm --minify --legal-comments=inline --target=es2022 --outfile=../../static/muviz/vendor/three.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
+  }
+}
