@@ -11,16 +11,35 @@ const PLACES = {
   sand: { thick: 0.0042, lets: [1.0, 0.9, 0.78], top: [0.22, 0.30, 0.44], level: [0.62, 0.36, 0.19], deep: [0.25, 0.12, 0.06], sun: [1.0, 0.78, 0.5], fall: 0, surface: 0, shafts: 0.5, patches: 1.1, sunDir: [0.75, 0.3, 0.5], strength: 5, sky: 0.8, warmLamps: [1, 0.55, 0.22], spark: [1, 0.93, 0.8] },
   ice: { thick: 0.0040, lets: [0.93, 0.98, 1.0], top: [0.12, 0.20, 0.36], level: [0.34, 0.46, 0.60], deep: [0.10, 0.15, 0.22], sun: [0.95, 0.9, 1.0], fall: 0, surface: 0, shafts: 0.3, patches: 0.8, sunDir: [0.6, 0.22, 0.7], strength: 3, sky: 1.1, warmLamps: [1, 0.62, 0.3], spark: [1, 0.72, 0.35] },
   stone: { thick: 0.0052, lets: [0.95, 0.95, 1.0], top: [0.20, 0.24, 0.32], level: [0.26, 0.24, 0.25], deep: [0.035, 0.03, 0.035], sun: [1.0, 0.86, 0.7], fall: 0, surface: 0, shafts: 0.9, patches: 1.0, sunDir: [0.35, 0.75, 0.3], strength: 5, sky: 0.7, warmLamps: [1, 0.5, 0.2], spark: [1, 0.85, 0.6] },
-  city: { thick: 0.0062, lets: [0.93, 0.95, 1.0], top: [0.025, 0.035, 0.075], level: [0.09, 0.08, 0.15], deep: [0.05, 0.04, 0.05], sun: [0.55, 0.65, 1.0], fall: 0, surface: 0, shafts: 0.35, patches: 1.0, sunDir: [-0.45, 0.6, 0.5], strength: 1.5, sky: 0.6, warmLamps: [1, 0.58, 0.25], spark: [1, 0.75, 0.42] },
+  city: { thick: 0.0062, lets: [0.93, 0.95, 1.0], top: [0.045, 0.055, 0.130], level: [0.230, 0.165, 0.260], deep: [0.10, 0.07, 0.08], sun: [0.55, 0.65, 1.0], fall: 0, surface: 0, shafts: 0.35, patches: 1.0, sunDir: [-0.45, 0.6, 0.5], strength: 3.4, sky: 1.3, warmLamps: [1, 0.58, 0.25], spark: [1, 0.75, 0.42] },
   forest: { thick: 0.0075, lets: [0.93, 1.0, 0.93], top: [0.17, 0.24, 0.20], level: [0.11, 0.17, 0.14], deep: [0.015, 0.025, 0.018], sun: [1.0, 0.92, 0.7], fall: 0, surface: 0, shafts: 1.6, patches: 1.0, sunDir: [0.4, 0.7, 0.45], strength: 4, sky: 0.7, warmLamps: [1, 0.66, 0.3], spark: [1, 0.86, 0.5] },
   field: { thick: 0.0030, lets: [1.0, 0.95, 0.9], top: [0.20, 0.32, 0.52], level: [0.62, 0.50, 0.38], deep: [0.18, 0.15, 0.10], sun: [1.0, 0.82, 0.55], fall: 0, surface: 0, shafts: 0.5, patches: 0.8, sunDir: [0.6, 0.25, 0.7], strength: 4.6, sky: 1, warmLamps: [1, 0.6, 0.28], spark: [1, 0.9, 0.7] },
   cloud: { thick: 0.0065, lets: [1.0, 0.97, 0.95], top: [0.16, 0.26, 0.50], level: [0.60, 0.52, 0.52], deep: [0.42, 0.40, 0.48], sun: [1.0, 0.8, 0.6], fall: 0, surface: 0, shafts: 0.8, patches: 1.4, sunDir: [0.55, 0.3, 0.7], strength: 5, sky: 1.2, warmLamps: [1, 0.6, 0.3], spark: [1, 0.85, 0.6] },
 };
+/** The hour of the story: where the sun stands, what it and the sky look like, and how bright a world may become.
+    tall: how high the sun is. disc: whether it can be seen. cover: clouds. stars. span: how far the light may swing with the music; a bright
+    world has less room. lamps: how much the small lights matter. */
+const HOURS = {
+  'before dawn': { tall: 0.30, sun: [0.52, 0.60, 1.0], top: [0.030, 0.050, 0.130], level: [0.175, 0.125, 0.200], deep: [0.020, 0.022, 0.045], strength: 0.55, sky: 0.8, disc: 0, cover: 0.45, stars: 0.6, thick: 1.15, lamps: 1.15, span: 0.8 },
+  'at first light': { tall: 0.20, sun: [1.0, 0.72, 0.50], top: [0.20, 0.32, 0.56], level: [0.60, 0.37, 0.31], deep: [0.18, 0.14, 0.19], strength: 0.95, sky: 0.85, disc: 0.9, cover: 0.5, stars: 0, thick: 0.9, lamps: 0.8, span: 0.26 },
+  'under a white noon sun': { tall: 1.5, sun: [1.0, 0.96, 0.88], top: [0.13, 0.27, 0.56], level: [0.62, 0.62, 0.62], deep: [0.28, 0.24, 0.20], strength: 1.6, sky: 1.0, disc: 1, cover: 0.22, stars: 0, thick: 0.6, lamps: 0.4, span: 0.22 },
+  'in the last light of day': { tall: 0.17, sun: [1.0, 0.50, 0.22], top: [0.12, 0.13, 0.33], level: [0.66, 0.27, 0.13], deep: [0.12, 0.06, 0.09], strength: 1.05, sky: 0.8, disc: 1, cover: 0.55, stars: 0.1, thick: 0.9, lamps: 0.9, span: 0.34 },
+  'in the middle of the night': { tall: 0.75, sun: [0.50, 0.64, 1.0], top: [0.010, 0.018, 0.050], level: [0.040, 0.050, 0.110], deep: [0.008, 0.010, 0.022], strength: 0.55, sky: 0.6, disc: 0.30, cover: 0.35, stars: 1, thick: 0.95, lamps: 1.25, span: 1 },
+  'under a storm sky': { tall: 0.60, sun: [0.74, 0.84, 0.95], top: [0.060, 0.075, 0.100], level: [0.230, 0.255, 0.285], deep: [0.045, 0.050, 0.060], strength: 0.95, sky: 1.5, disc: 0, cover: 0.95, stars: 0, thick: 1.25, lamps: 1.1, span: 0.55 },
+};
+
 /** How each step of the story is lit: how open the light, how thick the air, how strong the lamps. */
 const LIGHT = { alone: [0.42, 1.25, 0.8], leave: [0.75, 1.05, 1], travel: [0.9, 1, 1], return: [1, 0.95, 1.15], quiet: [0.55, 1.2, 0.7], gather: [0.38, 1.45, 0.7], blow: [1.1, 1.15, 1.2], peak: [2.1, 0.62, 1.9], after: [1.5, 0.75, 1.4], last: [0.6, 1.05, 0.9] };
 
 export function airOf(treatment, laws) {
-  const a = { ...PLACES[treatment.cast.ground] }, dim = mix(1.15, 0.72, laws.darkness), tint = laws.warmth > 0.5 ? [1.12, 1, 0.88] : [0.9, 1, 1.12], k = Math.abs(laws.warmth - 0.5) * 1.4;
+  const a = { disc: 0, cover: 0, stars: 0, span: 1, tall: 0.6, ...PLACES[treatment.cast.ground] }, H = HOURS[treatment.cast.hour];
+  if (H) {
+    // Deep down the hour is only a tint; in the open it is nearly everything.
+    const k = { deep: 0.12, city: 0.55 }[treatment.cast.ground] ?? 0.72;
+    for (const name of ['top', 'level', 'deep', 'sun']) a[name] = blend(a[name], H[name], k); a.tall = mix(a.tall, H.tall, k); a.strength *= mix(1, H.strength, k); a.sky *= mix(1, H.sky, k); a.thick *= mix(1, H.thick, k); a.warmLamps = times(a.warmLamps, mix(1, H.lamps, k));
+    if (k > 0.5) Object.assign(a, { disc: H.disc, cover: H.cover, stars: H.stars, span: H.span });
+  }
+  const dim = mix(1.15, 0.72, laws.darkness), tint = laws.warmth > 0.5 ? [1.12, 1, 0.88] : [0.9, 1, 1.12], k = Math.abs(laws.warmth - 0.5) * 1.4;
   for (const name of ['top', 'level', 'deep']) a[name] = times(blend(a[name], a[name].map((v, i) => v * tint[i]), k), dim); a.thick *= mix(1.2, 0.8, laws.openness); return a;
 }
 /** The light at a moment of the story. Changes take two bars; the great moment takes half a beat. */

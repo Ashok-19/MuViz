@@ -46,7 +46,7 @@ export class Operator {
         // The land must not stand between us and the hero, nor fill the lower half of the picture from close by.
         s -= this.buried(v, H) * 3 + this.crowded(v) * 2.6;
         // Something close by at the side of the picture gives depth; a wall across it does not.
-        const near = this.solids.reduce((n, o) => { const d = Math.hypot(o.x - v.p[0], o.z - v.p[2]) - o.radius; return n + (d > 2 && d < 26 ? 1 : 0); }, 0); s += Math.min(2, near) * 0.25;
+        const near = this.beside(v.p); s += Math.min(2, near) * 0.25;
       }
       if (last && last.side === c.side) s += 0.35; // stay on one side of the hero, or left and right get lost
       if (s > top) { top = s; best = c; }
@@ -55,6 +55,8 @@ export class Operator {
     const m = this.look(best, mix(shot.from, shot.to, 0.5)), side = r.side() * r.in(0.25, 0.75), a = Math.atan2(m.f[0], m.f[2]) + side; best.light = [Math.sin(a), Math.cos(a)];
     best.worth = top; return best;
   }
+  /** How many solid things stand close to a point without touching it. */
+  beside(p) { const i = Math.floor(p[0] / 40), j = Math.floor(p[2] / 40), seen = new Set(); let n = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of this.grid.get((i + a) + ':' + (j + b)) || []) { if (seen.has(o)) continue; seen.add(o); const d = Math.hypot(o.x - p[0], o.z - p[2]) - o.radius; if (d > 2 && d < 26) n++; } return n; }
   /** How much of the line to the hero runs through the land. */
   buried(v, H) { let n = 0; for (let k = 1; k < 8; k++) { const q = k / 8, x = mix(v.p[0], H[0], q), z = mix(v.p[2], H[2], q); if (mix(v.p[1], H[1], q) < this.ground(x, z) + 1) n++; } return n / 7; }
   /** Whether the land rises into the picture right in front of the lens. */

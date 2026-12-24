@@ -36,5 +36,10 @@ export class Way {
   /** The nearest the way ever comes to a point, seen from above. */
   distanceTo(x, z, step = 8) { return this.nearest(x, z, step).distance; }
   /** The same, and how high the way runs there. */
-  nearest(x, z, step = 8) { let best = Infinity, at = 0; for (let i = 0; i < this.count; i += step) { const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2; if (d < best) { best = d; at = i; } } return { distance: Math.sqrt(best), y: this.y[at] }; }
+  nearest(x, z, step = 8) {
+    // It never turns back, so the search starts beside the point and ends where the way is already too far ahead or behind.
+    let a = 0, b = this.count - 1; while (b - a > 1) { const m = (a + b) >> 1; if (this.z[m] < z) a = m; else b = m; }
+    let best = Infinity, at = a; const near = (i) => { const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2; if (d < best) { best = d; at = i; } return (this.z[i] - z) ** 2 <= best; };
+    for (let i = a; i >= 0 && near(i); i -= step); for (let i = b; i < this.count && near(i); i += step); return { distance: Math.sqrt(best), y: this.y[at] };
+  }
 }

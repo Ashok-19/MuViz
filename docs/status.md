@@ -34,11 +34,11 @@
    - The short pops are gone (`tests/grow-heroes.test.mjs` watches for them): frames were built on "up", which turns over in a loop or a leap. Build them on something that moves with the body.
    - Those on the ground get a level road (`land` in `grow/ground.js`), the train its rails.
    - Still missing: boat, kite, moth, falling star (`comet`), glass crown, seed, bell.
-5. **Places:** only the drowned city is really finished. `air.js` has first values for the eight other grounds; they need their own things to stand on them (trees, dunes, ice, towers of a dry city, clouds).
+5. **Places: nine, each with its own things** (`engine/places.js`, shapes in `grow/nature.js`): drowned city, city, black canyon, red desert, frozen sea, giant forest, tall grass, ocean of clouds, open water. The hour of the story sets sun, sky, clouds and stars (`air.js`). Until 24 December the director chose both and nothing showed them. Still weak: the city at night is too dark, the sea has no real waves, grass does not move in the wind, trees far away are crude.
 6. **Words in the world** (rules in `design-system.md`): solid letters in the scene, lit as they are sung. Not started.
 7. **Into the player:** `painter.js` still runs the old engine in `static/muviz/world/`. Keep its messages, replace what is behind them, then remove the old engine.
 8. **The player's own faults** from the audit in `design-system.md`: controls vanish over bright worlds; Tab does nothing while they are hidden.
-9. **The exam** (`tools/exam`) still fails: two pairs of songs measure too alike, 16 of 20 expectations are met. The stories set too many songs in a city.
+9. **The exam** (`tools/exam`) still fails: two pairs of songs measure too alike, 16 of 20 expectations are met. Of ten songs four are still set in a city (it was five).
 
 ## Known weaknesses in the pictures
 Fine surface detail and sharpness are below the reference. Broken walls look like paper. The sea floor is plain close up. No material for wood. Fish are simple. The camera sometimes picks a dull angle when a shot has few good places.

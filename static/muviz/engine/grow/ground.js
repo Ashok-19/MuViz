@@ -299,11 +299,11 @@ function patchOf(C, height, x0, z0, width, cells) {
  * The land has no edges: it goes on for any x and z. `path` gives the middle of the way through it for every z, and the ground to
  * both sides of that way is higher. The way is at least 34 wide, measured along x. `size` is the stretch a caller means to show.
  */
-export function land(r, laws, { size = 600, path = () => 0, road = null } = {}) {
+export function land(r, laws, { size = 600, path = () => 0, road = null, form = null } = {}) {
   const C = climate(r, read(laws), path);
   // A road is a level strip along the path, for those who roll or walk. road(z) says how high it lies.
   const height = (x, z) => {
-    const free = heightAt(C, x, z), off = road ? Math.abs(x - path(z)) : 99;
+    const free = form ? form(x, z, x - path(z)) : heightAt(C, x, z), off = road ? Math.abs(x - path(z)) : 99;
     if (off > 16) return free;
     const k = Math.max(0, (off - 4) / 12);
     return road(z) + (free - road(z)) * k * k * (3 - 2 * k);

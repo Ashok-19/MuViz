@@ -32,7 +32,7 @@ export const GROUNDS = {
   sand: { way: 'across', say: 'a red desert', likes: { raw: 0.6, power: 0.4, joy: 0.2, tender: -0.3 }, images: { earth: 0.8, fire: 0.8, gold: 0.5, war: 0.3 }, forces: ['wind', 'heat', 'dark'] },
   ice: { way: 'across', say: 'a frozen sea', likes: { sorrow: 0.8, room: 0.5, bright: 0.3, dance: -0.4 }, images: { ice: 1.5 }, forces: ['cold', 'cracks', 'dark'] },
   stone: { way: 'through', say: 'a canyon of black stone', likes: { power: 0.6, weight: 0.6, drama: 0.6 }, images: { earth: 0.7, break: 0.5, war: 0.6, faith: 0.3 }, forces: ['weight', 'wind', 'storm'] },
-  city: { way: 'through', say: 'a city of towers', likes: { machine: 0.9, dance: 0.6, wordy: 0.7 }, images: { city: 1.4, road: 0.6, night: 0.4, machine: 0.5 }, forces: ['crowd', 'dark', 'storm'] },
+  city: { way: 'through', say: 'a city of towers', likes: { machine: 0.7, dance: 0.3, wordy: 0.3, room: -0.3 }, images: { city: 1.4, road: 0.6, night: 0.4, machine: 0.5 }, forces: ['crowd', 'dark', 'storm'] },
   forest: { way: 'through', say: 'a forest of giant trees', likes: { sung: 0.4, dark: 0.4, machine: -0.8 }, images: { earth: 0.6, flower: 0.6, night: 0.2 }, forces: ['dark', 'fire', 'season'] },
   field: { way: 'across', say: 'endless tall grass', likes: { joy: 0.7, tender: 0.5, bright: 0.4, dark: -0.4 }, images: { flower: 1, sky: 0.5, home: 0.5, earth: 0.4 }, forces: ['wind', 'season', 'fire'] },
   cloud: { way: 'across', say: 'an ocean of clouds', likes: { room: 0.7, bright: 0.6, drama: 0.4, weight: -0.4 }, images: { sky: 1, dream: 0.9, faith: 0.5, space: 0.7 }, forces: ['storm', 'wind', 'dark'] },

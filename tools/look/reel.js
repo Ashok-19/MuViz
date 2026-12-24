@@ -49,7 +49,7 @@ export class Reel {
   }
   async at(t, frames) {
     let pic, eye; this.stage.heroSeen = false; this.film.known = false; const dt = 1 / 30;
-    for (let i = 0; i < frames; i++) { const q = t - (frames - 1 - i) * dt, f = this.ear.update(q, dt); eye = this.world.operator.at(q); this.stage.update(q, eye, f); this.film.follow?.(q, f, this.world, eye); const draw = () => this.film.render(); if (i === frames - 1) pic = await develop(this.renderer, draw, this.width, this.height, 1); else await develop(this.renderer, draw, this.width, this.height, 1); }
+    for (let i = 0; i < frames; i++) { const q = t - (frames - 1 - i) * dt, f = this.ear.update(q, dt); eye = this.world.operator.at(q); if (i && this.shotFrom !== eye.shot.from) this.film.known = this.stage.heroSeen = false; this.shotFrom = eye.shot.from; this.stage.update(q, eye, f); const draw = () => this.film.render(); if (i === frames - 1) pic = await develop(this.renderer, draw, this.width, this.height, 1); else await develop(this.renderer, draw, this.width, this.height, 1); }
     const o = document.createElement('canvas'); o.width = this.width; o.height = this.height; o.getContext('2d').putImageData(pic, 0, 0); return { png: o.toDataURL('image/png'), shot: { size: eye.shot.size, move: eye.shot.move }, triangles: Math.round(this.stage.triangles) };
   }
 }

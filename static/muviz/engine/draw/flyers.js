@@ -185,7 +185,7 @@ function smoke(m, u) {
   m.colorNode = soot;
   const d = length(world.sub(u.heart)), glow = exp(d.mul(d).mul(-0.62)).mul(u.flare), veins = smoothstep(0.56, 0.74, noiseAt(world.mul(1.7).add(vec3(0, u.clock.mul(-1.3), 0))).b);
   const rim = through(u, 4).mul(smoothstep(0.2, 0.9, r)).mul(1.3).add(smoothstep(0.55, 1.0, r).mul(clamp(q.y, 0, 1)).mul(0.25));
-  m.emissiveNode = colour(1.0, 0.20, 0.012).mul(glow.mul(veins.mul(3.2).add(0.25))).add(vec3(0.34, 0.44, 0.66).mul(rim).mul(u.sunLight).mul(0.45)).add(soot.mul(0.06));
+  m.emissiveNode = colour(1.0, 0.20, 0.012).mul(glow.mul(veins.mul(3.2).add(0.25))).add(vec3(0.34, 0.44, 0.66).mul(rim).mul(u.sunLight).mul(0.2)).add(soot.mul(0.3));
   m.roughnessNode = float(1); m.metalness = 0;
 }
 /** The dark inside the smoke: nearly solid to look at, breaking up at its edges, split by glowing seams over the heart. */

@@ -1,5 +1,5 @@
 // Films moments of a real song with the engine:
-//   node tools/look/film.mjs <song.mp3> <out folder> --at 12,60,170 [--title "..."] [--lyrics file.lrc] [--size 960x540] [--frames 8] [--name x] [--others casts.json] [--hero car] [--judge yes]
+//   node tools/look/film.mjs <song.mp3> <out folder> --at 12,60,170 [--title "..."] [--lyrics file.lrc] [--size 960x540] [--frames 8] [--name x] [--others casts.json] [--hero car] [--ground ice] [--judge yes]
 //   --speed 30,93,176 measures how long pictures take there instead; --link 60-70,170-180 how much they follow the music
 // What was read from the song is kept in the out folder, so that a second run starts at once.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFileSync } from 'node:child_process'; import v8 from 'node:v8';
@@ -12,7 +12,7 @@ if (fs.existsSync(kept)) heard = v8.deserialize(fs.readFileSync(kept)); else {
   const map = analyse(L, R, 22050); heard = { map, measures: measure(L, R, 22050, map) }; fs.writeFileSync(kept, v8.serialize(heard));
 }
 const { map, measures } = heard, lrc = arg('lyrics', ''), words = readWords({ title: arg('title', ''), lines: lrc ? parseLrc(fs.readFileSync(lrc, 'utf8')) : [], duration: map.duration }), profile = understand({ map, measures, words }), seed = fingerprint(map);
-const treatment = direct({ profile, map, seed, can: arg('hero') ? [arg('hero')] : READY, others: arg('others') ? JSON.parse(fs.readFileSync(arg('others'), 'utf8')) : [] }), laws = lawsOf(profile, treatment.cast.ground), [width, height] = arg('size', '960x540').split('x').map(Number), at = arg('at', '30').split(',').map(Number), name = arg('name', 'film');
+const treatment = direct({ profile, map, seed, can: arg('hero') ? [arg('hero')] : READY, where: arg('ground') ? [arg('ground')] : null, others: arg('others') ? JSON.parse(fs.readFileSync(arg('others'), 'utf8')) : [] }), laws = lawsOf(profile, treatment.cast.ground), [width, height] = arg('size', '960x540').split('x').map(Number), at = arg('at', '30').split(',').map(Number), name = arg('name', 'film');
 console.log(treatment.premise); console.log(Object.entries(laws).map(([k, v]) => k + ' ' + v.toFixed(2)).join(', '));
 // Typed arrays travel to the browser as text.
 const pack = (o) => (ArrayBuffer.isView(o) ? { $: o.constructor.name, d: Buffer.from(o.buffer, o.byteOffset, o.byteLength).toString('base64') } : Array.isArray(o) ? o.map(pack) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, pack(v)])) : o), slim = { ...map, spec: new Uint8Array(map.spec.length) };

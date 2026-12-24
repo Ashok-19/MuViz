@@ -3,7 +3,7 @@
 //
 // The medium is what makes a place. Haze in a desert, cloud, deep water: all of it is one thing here, with a thickness, a colour that
 // it lets through, light falling in from above, and a glow around every lamp that is worked out exactly instead of being marched.
-import { TSL, RenderPipeline, Vector3, Vector4, Matrix4, UnsignedByteType, traa, ao, dof, motionBlur, bloom } from '../../vendor/three.js';
+import { TSL, RenderPipeline, Vector3, Vector4, Matrix4, UnsignedByteType, BlendMode, MaterialBlending, traa, ao, dof, motionBlur, bloom } from '../../vendor/three.js';
 import { noiseAt } from './noise.js';
 import { RINGS } from '../score.js';
 
@@ -23,6 +23,8 @@ export class Film {
     this.top = c3(0.10, 0.34, 0.46); this.level = c3(0.022, 0.085, 0.125); this.deep = c3(0.002, 0.008, 0.016);
     this.fall = uniform(0.012); this.surface = uniform(180); // light fades by depth below the surface
     this.sunDir = uniform(new Vector3(0.25, 0.9, 0.35).normalize()); this.sun = c3(0.55, 0.95, 1.0); this.shafts = uniform(0.9); this.back = uniform(0.34); this.halos = uniform(1); this.patches = uniform(0.6);
+    // The sky over open places: whether the sun is seen, how much of it is cloud, how many stars.
+    this.disc = uniform(0); this.cover = uniform(0); this.stars = uniform(0);
     // The lamps: place and reach, colour and strength.
     this.lampAt = uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), 'vec4'); this.lampColour = uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), 'vec4'); this.lamps = uniform(0, 'int');
     // Light that runs out over the world from where the hero was at each hit: middle (x, z), radius and width, strength.
@@ -48,6 +50,16 @@ export class Film {
     return low.mul(lost.mul(0.85).add(0.15)).add(this.sun.mul(sunny).mul(lost).mul(this.back)).add(this.sun.mul(ripple.pow(2).add(finer.pow(3).mul(0.5))).mul(over).mul(0.55));
   }
 
+  /** What is in the sky itself, over the colour that hangs in it: clouds lit from the side of the sun, the sun or moon, stars. */
+  heaven(d, c) {
+    const up = d.y, m = max(dot(d, this.sunDir), 0), q = d.xz.div(max(up, 0).add(0.14)), t = this.time.mul(0.006), open = smoothstep(0.0, 0.16, up);
+    const n = noiseAt(vec3(q.x.mul(0.16).add(t), 0.3, q.y.mul(0.16))).r.mul(0.62).add(noiseAt(vec3(q.x.mul(0.47).add(t.mul(2)), 0.7, q.y.mul(0.47))).g.mul(0.28)).add(noiseAt(vec3(q.x.mul(1.5), 0.1, q.y.mul(1.5))).b.mul(0.14)), edge = this.cover.mul(-0.34).add(0.70), cloud = smoothstep(edge, edge.add(0.20), n).mul(open);
+    const body = mix(this.level.mul(1.15), this.top.mul(0.8), smoothstep(edge, edge.add(0.42), n)).add(this.sun.mul(pow(m, 4).mul(0.55).add(pow(m, 24).mul(0.8))).mul(smoothstep(edge.add(0.38), edge, n).mul(0.8).add(0.2)).mul(this.disc.mul(0.9).add(0.1)));
+    const grid = d.mul(170), cell = floor(grid), luck = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))).mul(43758.5453)), star = step(0.9965, luck).mul(smoothstep(0.42, 0.05, length(fract(grid).sub(0.5)))).mul(sin(this.time.mul(luck.mul(400).mod(3).add(1)).add(luck.mul(900))).mul(0.3).add(0.7));
+    const shining = this.sun.mul(pow(m, 2600).mul(26).add(pow(m, 130).mul(0.7)).add(pow(m, 14).mul(0.22))).mul(this.disc);
+    return mix(c.add(shining).add(vec3(0.75, 0.85, 1).mul(star).mul(this.stars).mul(1.5).mul(open)), body.add(shining.mul(0.25)), cloud.mul(0.9));
+  }
+
   /** Columns of light from above. They lie along the sun, and drift as the surface moves. */
   columns(p) {
     const s = this.sunDir, a = normalize(cross(s, vec3(0, 0, 1))), b = cross(s, a), q = vec2(dot(p, a), dot(p, b)).mul(0.021), t = this.time.mul(0.05);
@@ -63,7 +75,9 @@ export class Film {
 
   build(scene, { focus, blur }) {
     const camera = this.camera, shot = pass(scene, camera); this.shot = shot;
-    shot.setMRT(mrt({ output, normal: vec4(normalView.mul(0.5).add(0.5), roughness), albedo: vec4(diffuseColor.rgb, metalness), velocity: this.motion() }));
+    const told = mrt({ output, normal: vec4(normalView.mul(0.5).add(0.5), roughness), albedo: vec4(diffuseColor.rgb, metalness), velocity: this.motion() });
+    // What only adds light must add nothing here either, instead of wiping out the surface behind it.
+    for (const name of ['normal', 'albedo', 'velocity']) told.setBlendMode(name, new BlendMode(MaterialBlending)); shot.setMRT(told);
     for (const name of ['normal', 'albedo']) shot.getTexture(name).type = UnsignedByteType;
     const seen = shot.getTextureNode('output'), depth = shot.getTextureNode('depth'), bent = shot.getTextureNode('normal'), body = shot.getTextureNode('albedo'), velocity = shot.getTextureNode('velocity');
     const corners = ao(depth, sample((at) => unpackRGBToNormal(bent.sample(at))), camera); corners.resolutionScale = 0.5; corners.radius.value = 3.2; corners.thickness.value = 2; corners.scale.value = 1.25; corners.samples.value = 12; corners.useTemporalFiltering = true; this.corners = corners;
@@ -113,7 +127,8 @@ export class Film {
       // Everything far away sinks into the medium.
       const patch = noiseAt(this.eye.add(d.mul(min(reach, 90))).mul(0.018).add(vec3(this.time.mul(0.02), 0, 0))).g.sub(0.5).mul(2).mul(this.patches).add(1);
       const through = exp(reach.mul(this.thick).mul(patch).negate().div(this.lets)).mul(none.oneMinus());
-      return vec4(c.mul(through).add(this.far(d, this.eye.y).mul(through.oneMinus())).add(hazeAt(at, reach)), 1);
+      const air = this.far(d, this.eye.y).toVar(), over = mix(air, this.heaven(d, air), none);
+      return vec4(c.mul(through).add(over.mul(through.oneMinus())).add(hazeAt(at, reach)), 1);
     })();
 
     const steady = traa(convertToTexture(this.picture), depth, velocity, camera), viewZ = shot.getViewZNode(); this.steady = steady;

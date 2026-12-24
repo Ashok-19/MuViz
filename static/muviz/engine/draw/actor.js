@@ -80,7 +80,7 @@ class Sheets {
   }
   restart() { this.look.hero.t = undefined; }
   update({ t, score, light, sun }) {
-    this.look.update(t, this.cue); const u = this.look.uniforms; u.sun.value.copy(sun); u.sunLight.value = light.open; this.lamps = this.look.lamps.map((l) => ({ ...l, strength: l.strength * light.lamps * (0.55 + 0.9 * score.voice) * (1 + 0.8 * score.hit) }));
+    this.look.update(t, this.cue); const u = this.look.uniforms; u.sun.value.copy(sun); u.sunLight.value = Math.min(1.1, light.open); this.lamps = this.look.lamps.map((l) => ({ ...l, strength: l.strength * light.lamps * (0.55 + 0.9 * score.voice) * (1 + 0.8 * score.hit) }));
   }
 }
 
