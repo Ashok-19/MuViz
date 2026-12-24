@@ -39,9 +39,12 @@ const after = (list, t) => { let a = -1, b = list.length; while (b - a > 1) { co
  * view: metres ahead of the hero at which things may rise. late: the share that waits for a drum instead of coming with the front.
  */
 export function sow(items, { chapter, came, goes, way, hits, pulses, view, late, seed }) {
-  const r = dice(seed), own = (list) => list.filter((h) => h.t >= chapter.from - 0.02 && h.t < chapter.to), strong = own(hits), beat = own(pulses).concat(strong).sort((a, b) => a.t - b.t), drums = strong.length >= 6 ? strong : beat;
+  const r = dice(seed), long = chapter.to - chapter.from, own = (list) => list.filter((h) => h.t >= chapter.from - 0.02 && h.t < chapter.to), strong = own(hits), beat = own(pulses).concat(strong).sort((a, b) => a.t - b.t), drums = strong.length >= 6 ? strong : beat;
+  // Half-way through a longer stay the place grows once more: on the strongest drum there a second circle runs out, and things come up all around.
+  const middle = drums.filter((h) => h.t > chapter.from + 0.4 * long && h.t < chapter.from + 0.62 * long).sort((a, b) => b.force - a.force)[0], h = middle && way.at(middle.t), again = middle && long > 20 ? new Front({ at: middle.t, long: Math.min(6, 0.25 * long), x: h.x, z: h.z, beats: pulses.concat(hits).map((q) => q.t).sort((a, b) => a - b) }) : null;
   for (const o of items) {
     const near = came ? came.when(Math.hypot(o.x - came.x, o.z - came.z)) : -1; o.gone = goes ? goes.when(Math.hypot(o.x - goes.x, o.z - goes.z)) : Infinity; o.born = near;
+    if (again && r.yes(0.42)) { o.born = Math.max(near, again.when(Math.hypot(o.x - again.x, o.z - again.z))); continue; }
     if (!drums.length || !r.yes(late)) continue;
     // From when it can be seen until the hero is beside it: somewhere in between a drum calls it. Of two drums the stronger one gets it.
     const far = way.far[Math.max(0, Math.min(way.count - 1, way.near(o.x, o.z)))], from = Math.max(near, chapter.from, way.when(Math.max(0, far - view))), to = Math.min(chapter.to - 1.5, Math.max(from + 1.2, way.when(Math.max(0, far - 6)))), a = after(drums, from), b = after(drums, to); if (b <= a) continue;

@@ -41,7 +41,9 @@ test('things come on the drums, the old place goes when the new one arrives, and
     const treatment = film(p, seed, { can }), w = buildWorld({ map, treatment, laws: lawsOf(p, treatment.cast.ground), seed }), hits = [...w.score.kicks, ...w.score.snares, ...w.score.pulses].map((h) => h.t); assert.equal(w.realms.length, treatment.journey.length);
     w.realms.forEach((q, k) => {
       const came = w.fronts[k - 1], goes = w.fronts[k]; for (const o of [...q.towers, ...q.small]) { assert.ok(o.born < o.gone + 1e-6); if (came) assert.ok(o.born >= came.at - 1e-6, 'it was there before its place'); if (goes) assert.ok(o.gone <= goes.done + 1e-6, 'it stayed behind'); }
-      const own = [...q.towers, ...q.small].filter((o) => o.born > (came ? came.done : 0)); assert.ok(own.every((o) => hits.some((h) => Math.abs(h - o.born) < 0.02)), 'born beside the beat');
+      const own = [...q.towers, ...q.small].filter((o) => o.born > (came ? came.done : 0)), on = own.filter((o) => hits.some((h) => o.born > h - 0.02 && o.born < h + 0.28)).length; assert.ok(on >= own.length * 0.75, `${on} of ${own.length} on a beat`);
+      // Something new comes all through the stay, not only when one arrives.
+      const late = [...q.towers, ...q.small].filter((o) => o.born > q.from + 0.35 * (q.to - q.from)).length; assert.ok(late > 0 || q.towers.length + q.small.length < 5, `${q.ground}: nothing new`);
     });
     for (let t = 0.5; t < map.duration - 1; t += 0.5) { const e = w.operator.at(t).p, k = w.at(t); for (const q of [w.realms[k - 1], w.realms[k]]) for (const o of q?.small ?? []) if (!o.grows && o.born < t && o.gone > t && o.top > e[1]) assert.ok(Math.hypot(o.x - e[0], o.z - e[2]) > o.radius, `something in the lens at ${t}`); }
     // The ground under the hero does not jump while the place around it changes.

@@ -69,7 +69,7 @@ export class Matter {
     m.emissiveNode = warm.mul(is(2)).mul(max(on, called)).mul(called.mul(7).add(1)).mul(inside.mul(inside)).mul(power).mul(flicker).mul(this.glow.mul(0.32)).add(warm.mul(is(4)).mul(this.glow));
 
     // What has just come glows from its veins and edges, as if it were still being made.
-    if (!living && !lying) m.emissiveNode = m.emissiveNode.add(this.spark.mul(this.spark).mul(vec3(1, 0.62, 0.38)).mul(varying(attribute('fresh', 'float'))).mul(smoothstep(0.022, 0.0, abs(noiseAt(p.mul(0.30)).b.sub(0.5))).mul(2.2).add(smoothstep(0.018, 0.0, abs(noiseAt(p.mul(0.85)).g.sub(0.5))).mul(0.8)).add(worn.mul(0.5)).add(0.012)));
+    if (!living && !lying) m.emissiveNode = m.emissiveNode.add(this.spark.mul(this.spark).mul(vec3(1, 0.62, 0.38)).mul(varying(attribute('fresh', 'float'))).mul(smoothstep(0.022, 0.0, abs(noiseAt(p.mul(0.30)).b.sub(0.5))).mul(2.2).add(smoothstep(0.018, 0.0, abs(noiseAt(p.mul(0.85)).g.sub(0.5))).mul(0.8)).add(worn.mul(0.5)).add(0.012).add(is(5).mul(0.10))));
 
     const slick = S.wet.mul(broad.mul(0.6).add(0.4));
     m.roughnessNode = clamp(mix(mix(mix(mix(0.92, 0.42, is(1)), 0.6, is(6)), 0.85, rusty.mul(is(1))), 0.12, max(is(2), is(3))).sub(slick.mul(0.38)).add(dirt.mul(0.15)).add(growing.mul(0.25)), 0.08, 1);

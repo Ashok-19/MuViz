@@ -34,7 +34,7 @@ test('the way knows when a distance was covered', () => {
 test('in a crowded place neither the hero nor the camera is ever inside something', () => {
   for (const [seed, ground, hero] of [[5, 'city', 'car'], [8, 'stone', 'drum'], [13, 'forest', 'wolf'], [21, 'deep', 'whale']]) {
     const treatment = direct({ profile, map, seed, can: [hero], where: [ground] }), { way, operator } = buildWorld({ map, treatment, laws: LAWS, seed }); let bad = 0, all = 0;
-    for (let t = 0; t < map.duration; t += 0.1) { const h = way.at(t); assert.ok(!operator.inside([h.x, h.y + 0.5, h.z], 0), `${ground}: the hero is inside something at ${t}`); all++; if (operator.inside(operator.at(t).p, 0.3)) bad++; }
+    for (let t = 0; t < map.duration; t += 0.1) { const h = way.at(t); assert.ok(!operator.inside([h.x, h.y + 0.5, h.z], 0), `${ground}: the hero is inside something at ${t}`); all++; if (operator.inside(operator.at(t).p, 0.3, t)) bad++; } // t: what has not come up yet is in nobody's way
     assert.ok(bad / all < 0.01, `${ground}: the camera is inside something ${(100 * bad / all).toFixed(1)}% of the time`);
   }
 });

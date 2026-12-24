@@ -28,6 +28,13 @@
    | the great moment | a wave of light wakes every window, and they stay awake |
 
    `film.mjs --link 120-128` measures it: after a clear hit the light now jumps by 25% (it was 4%) and the movement by 132% (it was 24%). Still open: what the treatment promises for the great moment ("a wave as tall as a house", "the hero becomes what it was looking for") and the motif.
+   **A journey, not one place from many sides** (24 December). Until then a song was given one place before it began, and the camera went round in it. Now:
+   - `engine/journey.js` asks every part of the song for itself what it sounds like and what is sung in it, and plans a row of 3 to 8 places with their hours, all at once: each suits its part, looks unlike the one before, and comes back only when its music does. Checked on songs that were never used for tuning.
+   - `engine/growth.js` gives every thing a moment to come and one to go. At a change a circle runs out from the hero, a leap on every beat; inside it the old place sinks and the new one rises, ground and all, without a cut. After that heavy drums raise large things and light ones small things, and half-way through a longer stay a second circle runs out.
+   - The hour moves on during a stay, and the sea has a surface that sinks past us when a song leaves it.
+   - The judge remembers what it has seen (`trace`, `differs`) and sends back a picture that has been there before.
+   - Speed at 1080p: 55 to 99 pictures a second on an RTX 3050; 27 to 37 on the AMD chip beside it, at 85 to 100% of the size.
+   - Still weak: the hero is the same shape in every place; grass and water do not move with the wind; fields and the sea have few things in them; many changes are seen from behind the hero in the middle of the picture (`mirrored`).
    **Being there, not watching a show.** A version with beams, leaping towers and a giant in every party song was tried on 24 December and thrown out: it was large, and it kept you outside. What the GPT-Ada films do instead, and what holds here now:
    - *One take.* The camera passes from shot to shot without a cut (`Operator.at`, `between`); it cuts only where the music tears, 2 to 8 times a song (it was 18 to 74). It goes round the hero one way, never through a wall.
    - *Eye height.* Among people the camera stands where a person would, with shoulders and hands in front of it.

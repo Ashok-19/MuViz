@@ -20,7 +20,7 @@ const PLACES = {
     tall: how high the sun is. disc: whether it can be seen. cover: clouds. stars. span: how far the light may swing with the music; a bright
     world has less room. lamps: how much the small lights matter. */
 const HOURS = {
-  'before dawn': { tall: 0.30, sun: [0.52, 0.60, 1.0], top: [0.030, 0.050, 0.130], level: [0.175, 0.125, 0.200], deep: [0.020, 0.022, 0.045], strength: 0.55, sky: 0.8, disc: 0, cover: 0.45, stars: 0.6, thick: 1.15, lamps: 1.15, span: 0.8 },
+  'before dawn': { tall: 0.30, sun: [0.52, 0.60, 1.0], top: [0.045, 0.075, 0.200], level: [0.270, 0.180, 0.260], deep: [0.030, 0.033, 0.065], strength: 0.85, sky: 1.25, disc: 0, cover: 0.45, stars: 0.6, thick: 1.15, lamps: 1.15, span: 0.8 },
   'at first light': { tall: 0.20, sun: [1.0, 0.72, 0.50], top: [0.20, 0.32, 0.56], level: [0.60, 0.37, 0.31], deep: [0.18, 0.14, 0.19], strength: 0.95, sky: 0.85, disc: 0.9, cover: 0.5, stars: 0, thick: 0.9, lamps: 0.8, span: 0.26 },
   'under a white noon sun': { tall: 1.5, sun: [1.0, 0.96, 0.88], top: [0.075, 0.21, 0.56], level: [0.42, 0.53, 0.66], deep: [0.20, 0.20, 0.20], strength: 1.35, sky: 0.8, disc: 1, cover: 0.22, stars: 0, thick: 0.6, lamps: 0.4, span: 0.22 },
   'in the last light of day': { tall: 0.17, sun: [1.0, 0.50, 0.22], top: [0.12, 0.13, 0.33], level: [0.66, 0.27, 0.13], deep: [0.12, 0.06, 0.09], strength: 1.05, sky: 0.8, disc: 1, cover: 0.55, stars: 0.1, thick: 0.9, lamps: 0.9, span: 0.34 },
