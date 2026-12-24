@@ -7,13 +7,30 @@ import { mix, smooth, TAU } from '../../voyage/maths.js';
 export const JOINTS = [[0, 0.95, 0], [0, 1.48, 0], [0.20, 1.40, 0], [-0.20, 1.40, 0], [0.20, 1.12, 0], [-0.20, 1.12, 0], [0.10, 0.92, 0], [-0.10, 0.92, 0], [0.10, 0.50, 0], [-0.10, 0.50, 0]];
 const PARENT = [-1, 0, 0, 0, 2, 3, 0, 0, 6, 7];
 
-/** One dancer, standing. The fourth number of each corner's tone is its part; kind lit marks what glows (sash, bangles, crown). */
+/** A round body along points: [x, y, z, half width, half depth] from one end to the other, closed at both. */
+function flesh(s, rings, n, tone) {
+  const at = (u, w0) => { const v = Math.min(1, Math.max(0, w0)), x = v * (rings.length - 1), k = Math.min(rings.length - 2, Math.floor(x)), f = smooth(0, 1, x - k), a = rings[k], b = rings[k + 1], q = a.map((c, i) => mix(c, b[i], i > 2 ? f : x - k)), end = Math.sqrt(Math.max(0, 1 - Math.max(0, Math.abs(v - 0.5) * 2 - 0.86) ** 2 / 0.0196)), w = u * TAU; return [q[0] + Math.cos(w) * q[3] * end, q[1], q[2] + Math.sin(w) * q[4] * end]; };
+  s.sheet(n, (rings.length - 1) * (n > 7 ? 4 : 2), at, tone);
+}
+/** One dancer, standing. The fourth number of each corner's tone is its part; kind lit marks the small lamp each carries at the wrist. */
 export function figure({ detail = 1 } = {}) {
-  const s = new Shape(), part = [], n = detail ? 8 : 4, cloth = [KIND.skin, 1, 0.5], skin = [KIND.stone, 1, 0.5], glow = [KIND.lit, 1, 0.5]; const on = (k, make) => { const from = s.p.length / 3; make(); for (let i = from; i < s.p.length / 3; i++) part[i] = k; };
-  const limb = (a, b, r0, r1, tone) => s.tube([a, a.map((v, i) => mix(v, b[i], 0.5)), b], [r0, (r0 + r1) / 2 * 1.08, r1], n, tone);
-  on(0, () => { s.lathe([[0.02, 1.47], [0.15, 1.42], [0.17, 1.25], [0.12, 1.08], [0.15, 0.95]].reverse(), n, cloth); s.lathe([[0.30, 0.62], [0.26, 0.72], [0.15, 0.96]], n + 2, cloth); s.lathe([[0.158, 0.955], [0.158, 0.985]], n, glow); s.lathe([[0.302, 0.622], [0.297, 0.645]], n + 2, glow); });
-  on(1, () => { s.lathe([[0.045, 1.46], [0.05, 1.53], [0.085, 1.58], [0.10, 1.66], [0.08, 1.75], [0.0, 1.79]], n, skin); s.lathe([[0.104, 1.70], [0.106, 1.722]], n, glow); });
-  for (const side of [1, -1]) { const k = side > 0 ? 0 : 1; on(2 + k, () => limb([side * 0.20, 1.41, 0], [side * 0.20, 1.12, 0], 0.052, 0.040, cloth)); on(4 + k, () => { limb([side * 0.20, 1.13, 0], [side * 0.20, 0.86, 0], 0.038, 0.028, skin); s.lathe([[0.041, 0.885], [0.041, 0.91]], n, glow); for (let q = s.p.length / 3 - 1; q >= 0 && part[q] === undefined && Math.abs(s.p[q * 3]) < 0.06; q--) s.p[q * 3] += side * 0.20; }); on(6 + k, () => limb([side * 0.10, 0.94, 0], [side * 0.10, 0.50, 0], 0.085, 0.058, cloth)); on(8 + k, () => limb([side * 0.10, 0.51, 0], [side * 0.10, 0.04, 0.02], 0.055, 0.036, skin)); }
+  const s = new Shape(), part = [], n = detail ? 14 : 5, cloth = [KIND.skin, 1, 0.5], skin = [KIND.stone, 1, 0.5], hair = [KIND.metal, 1, 0.5], glow = [KIND.lit, 1, 0.5]; const on = (k, make) => { const from = s.p.length / 3; make(); for (let i = from; i < s.p.length / 3; i++) part[i] = k; };
+  // Chest, waist and hips in one line, and a skirt that falls in folds from the waist.
+  on(0, () => {
+    flesh(s, [[0, 0.90, 0, 0.13, 0.10], [0, 0.98, 0, 0.145, 0.105], [0, 1.08, 0.005, 0.112, 0.085], [0, 1.22, 0.012, 0.135, 0.098], [0, 1.34, 0.008, 0.158, 0.098], [0, 1.42, 0, 0.115, 0.075], [0, 1.47, 0, 0.05, 0.05]], n, cloth);
+    s.sheet(detail ? 40 : 10, detail ? 7 : 2, (u, w0) => { const v = Math.max(0, w0), w = u * TAU, fold = 1 + v * 0.13 * Math.sin(w * 9 + Math.sin(w * 2) * 1.5), R = mix(0.135, 0.34, v ** 0.8) * fold; return [Math.cos(w) * R, 1.02 - v * 0.60, Math.sin(w) * R * 0.92]; }, cloth);
+  });
+  on(1, () => {
+    flesh(s, [[0, 1.45, 0, 0.045, 0.045], [0, 1.53, 0.005, 0.043, 0.047]], detail ? 10 : 4, skin); flesh(s, [[0, 1.51, 0.018, 0.035, 0.04], [0, 1.56, 0.018, 0.062, 0.075], [0, 1.64, 0.008, 0.076, 0.093], [0, 1.72, 0, 0.066, 0.082], [0, 1.755, 0, 0.03, 0.04]], n, skin);
+    flesh(s, [[0, 1.60, -0.045, 0.062, 0.05], [0, 1.67, -0.022, 0.085, 0.088], [0, 1.74, -0.008, 0.076, 0.088], [0, 1.775, -0.008, 0.035, 0.04]], n, hair); if (detail) flesh(s, [[0, 1.60, -0.10, 0.03, 0.03], [0, 1.64, -0.115, 0.045, 0.042], [0, 1.68, -0.10, 0.03, 0.03]], 8, hair);
+  });
+  for (const side of [1, -1]) {
+    const k = side > 0 ? 0 : 1, x = side * 0.20, h = side * 0.09, m = detail ? 9 : 4;
+    on(2 + k, () => flesh(s, [[side * 0.165, 1.42, 0, 0.055, 0.055], [x, 1.37, 0, 0.056, 0.056], [x, 1.25, 0, 0.044, 0.046], [x, 1.10, 0, 0.036, 0.038]], m, cloth));
+    on(4 + k, () => { flesh(s, [[x, 1.13, 0, 0.036, 0.038], [x, 1.02, 0.004, 0.035, 0.036], [x, 0.88, 0.008, 0.022, 0.026], [x, 0.82, 0.012, 0.020, 0.036], [x, 0.74, 0.016, 0.012, 0.026]], m, skin); if (detail) flesh(s, [[x, 0.865, 0.008, 0.028, 0.032], [x, 0.885, 0.008, 0.028, 0.032]], 8, glow); });
+    on(6 + k, () => flesh(s, [[h, 0.95, 0, 0.082, 0.085], [h, 0.78, 0, 0.076, 0.080], [h, 0.52, 0, 0.052, 0.056], [h, 0.46, 0, 0.045, 0.05]], m, cloth));
+    on(8 + k, () => { flesh(s, [[h, 0.53, 0, 0.050, 0.054], [h, 0.38, -0.012, 0.050, 0.056], [h, 0.12, 0, 0.030, 0.034], [h, 0.04, 0.005, 0.034, 0.042]], m, skin); if (detail) flesh(s, [[h, 0.0, 0.05, 0.036, 0.10], [h, 0.05, 0.035, 0.034, 0.075]], 8, skin); });
+  }
   const g = s.finish(); for (let i = 0; i < part.length; i++) g.tone[i * 4 + 3] = part[i]; return g;
 }
 

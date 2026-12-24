@@ -36,7 +36,7 @@ export class Score {
     let i = 0; while (i + 1 < this.arc.length && this.arc[i + 1].start <= t) i++; const much = mix(MUCH[this.arc[Math.max(0, i - 1)].role] ?? 0.9, MUCH[this.arc[i].role] ?? 0.9, smooth(0, 1.2, t - this.arc[i].start));
     const c = this.map.curves.slow, swell = this.rank(c[clamp(Math.round(t * this.map.rate), 0, c.length - 1)]), burst = this.push(this.events, t, 1.1);
     const rings = []; const add = (h, force, speed, wide) => { const age = t - h.t; if (age < 0 || age > 3) return; const from = (h.from ??= this.way.at(h.t)); rings.push({ x: from.x, z: from.z, r: 3 + age * speed, wide: wide + age * speed * 0.16, force: force * Math.exp(-age * 1.15) }); };
-    const e = this.last(this.events, t); if (e >= 0) add(this.events[e], 2.4 * this.events[e].force, 62, 12); for (let k = this.last(this.kicks, t), n = 0; k >= 0 && n < RINGS - 1; k--, n++) add(this.kicks[k], this.kicks[k].force * much * 0.9, 34, 5); // slow enough to be followed with the eye
+    const e = this.last(this.events, t); if (e >= 0) add(this.events[e], 1.5 * this.events[e].force, 62, 14); for (let k = this.last(this.kicks, t), n = 0; k >= 0 && n < RINGS - 1; k--, n++) add(this.kicks[k], this.kicks[k].force * much * 0.4, 34, 6); // slow enough to be followed with the eye
     const s = this.last(this.snares, t);
     return { much, swell, burst, rings, hit: Math.max(this.push(this.kicks, t, this.fade), this.push(this.pulses, t, this.fade)) * much, answer: this.push(this.snares, t, this.fade * 1.2) * much, which: Math.max(0, s), voice: clamp(music.voice), hat: music.hat * much, low: music.low, woken: t < this.peak ? 0 : (t - this.peak) * 90 };
   }

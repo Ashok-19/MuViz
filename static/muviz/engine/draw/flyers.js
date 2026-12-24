@@ -71,7 +71,7 @@ function ribbon(m, u) {
   m.colorNode = body;
   const n = TSL.normalWorld, behind = clamp(dot(n, u.sun).negate(), 0, 1), rim = dot(normalize(cameraPosition.sub(positionWorld)), n).abs().oneMinus().pow(2.5);
   const breathing = sin(a.mul(9).sub(u.clock.mul(4)).add(luck.mul(20))).mul(0.3).add(0.7);
-  m.emissiveNode = dye.mul(float(0.17).add(behind.mul(0.2)).add(through(u, 2).mul(0.8)).add(rim.mul(0.2)).add(glow.mul(a.pow(3)).mul(breathing).mul(u.voice.mul(0.9).add(0.25))));
+  m.emissiveNode = dye.mul(float(0.075).add(behind.mul(0.2)).add(through(u, 2).mul(0.8)).add(rim.mul(0.2)).add(glow.mul(a.pow(3)).mul(breathing).mul(u.voice.mul(0.5).add(0.12))));
   m.roughnessNode = float(0.45).add(seam.mul(0.3)); m.metalness = 0;
 }
 

@@ -11,7 +11,7 @@ export class Reel {
   /** Pictures one after the other, as they would be seen. */
   async start(t) { this.stage.heroSeen = false; this.film.known = false; for (let i = 6; i > 0; i--) await this.next(t - i / 24, 1 / 24); }
   async next(t, dt) {
-    const f = this.ear.update(t, dt), eye = this.world.operator.at(t); if (this.shotFrom !== eye.shot.from) { this.film.known = this.stage.heroSeen = false; this.shotFrom = eye.shot.from; } this.stage.update(t, eye, f); const pic = await develop(this.renderer, () => this.film.render(), this.width, this.height, 1);
+    const f = this.ear.update(t, dt), eye = this.world.operator.at(t); if (this.shotFrom !== eye.take) { this.film.known = this.stage.heroSeen = false; this.shotFrom = eye.take; } this.stage.update(t, eye, f); const pic = await develop(this.renderer, () => this.film.render(), this.width, this.height, 1);
     const o = new OffscreenCanvas(this.width, this.height); o.getContext('2d').putImageData(pic, 0, 0); const b = new Uint8Array(await (await o.convertToBlob({ type: 'image/jpeg', quality: 0.95 })).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s);
   }
   /** The judge looks at every shot, as before a real film. */
@@ -23,7 +23,7 @@ export class Reel {
   async link(from, to) {
     const fps = 30, W = 192, H = 108, seen = { light: [], motion: [] }, heard = { drums: [], kick: [], snare: [], voice: [], level: [] }, cut = []; let was = null; this.renderer.setSize(W, H, false); await this.start(from);
     for (let i = 0; i < (to - from) * fps; i++) {
-      const t = from + i / fps, f = this.ear.update(t, 1 / fps), eye = this.world.operator.at(t), jump = this.shotFrom !== eye.shot.from; if (jump) { this.film.known = this.stage.heroSeen = false; this.shotFrom = eye.shot.from; } this.stage.update(t, eye, f);
+      const t = from + i / fps, f = this.ear.update(t, 1 / fps), eye = this.world.operator.at(t), jump = this.shotFrom !== eye.take; if (jump) { this.film.known = this.stage.heroSeen = false; this.shotFrom = eye.take; } this.stage.update(t, eye, f);
       const p = (await develop(this.renderer, () => this.film.render(), W, H, 1)).data; let light = 0, motion = 0; for (let k = 0; k < p.length; k += 4) { const v = 0.3 * p[k] + 0.59 * p[k + 1] + 0.11 * p[k + 2]; light += v; if (was) motion += Math.abs(v - (0.3 * was[k] + 0.59 * was[k + 1] + 0.11 * was[k + 2])); }
       seen.light.push(light / W / H); seen.motion.push(motion / W / H); cut.push(jump || !was); was = p; for (const c in heard) heard[c].push(c === 'drums' ? Math.max(f.kick, f.snare) : f[c]);
     }
@@ -42,14 +42,14 @@ export class Reel {
   async speed(t, frames) {
     const { device } = this.renderer.backend, all = [], own = []; this.stage.heroSeen = false; this.film.known = false;
     for (let i = -12; i < frames; i++) {
-      const q = t + i / 30, a = performance.now(), f = this.ear.update(q, 1 / 30), eye = this.world.operator.at(q); if (this.shotFrom !== eye.shot.from) { this.film.known = this.stage.heroSeen = false; this.shotFrom = eye.shot.from; }
+      const q = t + i / 30, a = performance.now(), f = this.ear.update(q, 1 / 30), eye = this.world.operator.at(q); if (this.shotFrom !== eye.take) { this.film.known = this.stage.heroSeen = false; this.shotFrom = eye.take; }
       this.stage.update(q, eye, f); this.film.render(); const b = performance.now(); await device.queue.onSubmittedWorkDone(); if (i >= 0) { all.push(performance.now() - a); own.push(b - a); }
     }
     const mid = (list, k) => +[...list].sort((x, y) => x - y)[Math.floor(k * (list.length - 1))].toFixed(1); return { ms: mid(all, 0.5), slow: mid(all, 0.95), processor: mid(own, 0.5), triangles: Math.round(this.stage.triangles), lamps: this.film.lamps.value };
   }
   async at(t, frames) {
     let pic, eye; this.stage.heroSeen = false; this.film.known = false; const dt = 1 / 30;
-    for (let i = 0; i < frames; i++) { const q = t - (frames - 1 - i) * dt, f = this.ear.update(q, dt); eye = this.world.operator.at(q); if (i && this.shotFrom !== eye.shot.from) this.film.known = this.stage.heroSeen = false; this.shotFrom = eye.shot.from; this.stage.update(q, eye, f); const draw = () => this.film.render(); if (i === frames - 1) pic = await develop(this.renderer, draw, this.width, this.height, 1); else await develop(this.renderer, draw, this.width, this.height, 1); }
+    for (let i = 0; i < frames; i++) { const q = t - (frames - 1 - i) * dt, f = this.ear.update(q, dt); eye = this.world.operator.at(q); if (i && this.shotFrom !== eye.take) this.film.known = this.stage.heroSeen = false; this.shotFrom = eye.take; this.stage.update(q, eye, f); const draw = () => this.film.render(); if (i === frames - 1) pic = await develop(this.renderer, draw, this.width, this.height, 1); else await develop(this.renderer, draw, this.width, this.height, 1); }
     const o = document.createElement('canvas'); o.width = this.width; o.height = this.height; o.getContext('2d').putImageData(pic, 0, 0); return { png: o.toDataURL('image/png'), shot: { size: eye.shot.size, move: eye.shot.move }, triangles: Math.round(this.stage.triangles) };
   }
 }

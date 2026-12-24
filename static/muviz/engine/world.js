@@ -40,9 +40,11 @@ export function buildWorld({ map, treatment, laws, seed, lines = [], traits = {}
   // What the camera must not run into: the true width and height of every tower, and the bridges, which one may pass beneath.
   const solids = places.towers.map((o) => ({ x: o.x, z: o.z, radius: sizes[o.kit].wide * o.size, low: -1e4, top: o.y + sizes[o.kit].high * (o.tall || o.size) }));
   for (const b of places.bridges) for (let k = 0; k <= 6; k++) solids.push({ x: b.x + Math.sin(b.turn) * 50 * b.long * k / 6, z: b.z + Math.cos(b.turn) * 50 * b.long * k / 6, radius: 7, low: b.y - 17, top: b.y + 9 });
+  // One sun for the whole film. It stands ahead of the way and to one side: that gives things an edge of light and long shadows towards us.
+  const sunAngle = r.side() * r.in(0.45, 0.95), sunWay = [Math.sin(sunAngle), Math.cos(sunAngle)];
   const air = airOf(treatment, laws), operator = new Operator({ way, shots: treatment.shots, hero, solids, ground: land.height, seed, sight: Math.min(0.8 / air.thick, 45 + 2 * hero.size) });
   const rails = hero.name === 'train' ? railsOf(way, (detail) => track(dice(seed * 7 + 400), laws, { length: RAIL, detail })) : null;
-  const lamps = place.lamps ? lampsOf(places, r, treatment.cast.ground === 'city' ? 0.75 : 0.4) : []; return { laws, traits, seed, way, land, towers: places.towers, small: places.small, bridges: places.bridges, fish, place, ground: treatment.cast.ground, kits: { towers, small, bridges }, hero, rails, operator, lamps, arc, air, score: new Score(map, arc, way), acts, giant, verse: lines.some((l) => l.w) ? new Verse(map, lines, { traits, seed }) : null, thread: hero.lift > 0 };
+  const lamps = place.lamps ? lampsOf(places, r, treatment.cast.ground === 'city' ? 0.75 : 0.4) : []; return { laws, traits, seed, way, land, towers: places.towers, small: places.small, bridges: places.bridges, fish, place, ground: treatment.cast.ground, kits: { towers, small, bridges }, hero, rails, operator, lamps, arc, air, sunWay, score: new Score(map, arc, way), acts, giant, verse: lines.some((l) => l.w) ? new Verse(map, lines, { traits, seed }) : null, thread: hero.lift > 0 };
 }
 
 /** How wide and how high a shape really is. The few parts that stick out furthest don't count; below: only up to this share of its height,

@@ -54,22 +54,24 @@ export function rowsOf(widths, { most = 13, gap = 0.36, lead = 1.32, side = 0 } 
 /**
  * Where a line stands in one shot: beside the hero, never on it, with nothing solid in front of it and not in the ground.
  * look(t): the camera. hero(t): the middle of the hero. size: of the hero, in metres. free(a, b): whether nothing stands between two points.
- * reach: how far away it may stand at most, less where the air is bright. scale: for lettering that is small for its height. Returns { x, y, z, h }: place in the picture (-1 to 1), metres from the lens, and height of a letter in shares of the picture's height.
+ * taken: places of lines that are still there. reach: how far away it may stand at most, less where the air is bright. scale: for lettering that is small for its height. Returns { x, y, z, h }: place in the picture (-1 to 1), metres from the lens, and height of a letter in shares of the picture's height.
  */
-export function spotFor({ rows, force, times, look, hero, size, free, ground, seed, scale = 1, reach = 26 }) {
+export function spotFor({ rows, force, times, look, hero, size, free, ground, seed, scale = 1, reach = 26, taken = [] }) {
   const r = dice(seed), views = times.map((t) => ({ v: look(t), H: hero(t) })), aspect = 16 / 9; let h = mix(0.066, 0.108, force) * scale; h = Math.min(h, 0.98 / rows.wide, 0.46 / rows.high);
   // Half of what the line takes up, in shares of half the picture.
   const w2 = rows.wide * h / aspect, h2 = rows.high * h, D = Math.hypot(...views[0].H.map((q, i) => q - views[0].v.p[i])); let best = null, top = -Infinity;
   for (const z of [clamp(D * 0.8, 4, reach), clamp(D * 0.45, 3, Math.min(12, reach)), 3]) {
     for (let k = 0; k < 40; k++) {
       const x = (r() * 2 - 1) * Math.max(0, 0.90 - w2), y = (r() * 2 - 1) * Math.max(0, 0.84 - h2) , side = Math.sign(x) || 1; let s = 0.25 * r() - 0.25 * Math.abs(y) + (z > 3.5 ? 0.3 : 0);
+      // Where another line still stands there is no room for this one.
+      for (const o of taken) if (Math.abs(x - o.x) < w2 + o.w2 + 0.03 && Math.abs(y - o.y) < h2 + o.h2 + 0.03) s -= 6;
       for (const { v, H } of views) {
         const T = Math.tan(v.fov * Math.PI / 360), f = v.f, u = v.u, q = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]], d = H.map((c, i) => c - v.p[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], far = Math.max(0.5, dot(d, f)), hx = dot(d, q) / far / T / aspect, hy = dot(d, u) / far / T, R = size * 0.52 / far / T;
         // How much of the line would lie on the hero.
         const ox = Math.max(0, Math.min(x + w2, hx + R / aspect) - Math.max(x - w2, hx - R / aspect)) / (2 * w2), oy = Math.max(0, Math.min(y + h2, hy + R * 0.7) - Math.max(y - h2, hy - R * 0.7)) / (2 * h2); s -= 4.5 * Math.sqrt(ox * oy); if (Math.sign(hx) === side) s -= 0.25;
         for (const [cx, cy] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) { const X = (x + cx * w2) * T * aspect * z, Y = (y + cy * h2) * T * z, P = v.p.map((c, i) => c + f[i] * z + q[i] * X + u[i] * Y); if (!free(v.p, P)) s -= 0.8; if (P[1] < ground(P[0], P[2]) + 0.15) s -= 0.7; }
       }
-      if (s > top) { top = s; best = { x, y, z, h, worth: s }; }
+      if (s > top) { top = s; best = { x, y, z, h, w2, h2, worth: s }; }
     }
     if (top > -0.4) break;
   }

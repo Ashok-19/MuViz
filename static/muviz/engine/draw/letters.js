@@ -64,17 +64,18 @@ export class Letters {
       if (!s) { if (drawn && line.from > t) continue; s = this.slots.find((q) => !near.slice(0, SLOTS).includes(q.line)); if (!s) continue; s.draw(line, this.verse.font); drawn = true; }
       if (t >= line.from && t < line.gone) this.stand(s, t, eye, score);
     }
-    this.look.power.value = 2.6 * (1 + 0.35 * score.hit);
+    this.look.power.value = 1.7 * (1 + 0.35 * score.hit);
   }
   /** Whether words must be dark in this shot. */
   against(shot) { return shot.bright === undefined ? this.bright : shot.bright > 0.40; }
   /** The place of a line in the shot that is running now; found once for each shot. */
-  spot(s, shot) {
-    if (s.spots.has(shot)) return s.spots.get(shot); const { operator, way, land, hero } = this.world, l = s.line, a = Math.max(l.from, shot.from), b = Math.max(a + 0.1, Math.min(l.end, shot.to));
-    const p = spotFor({ rows: s.rows, force: l.force, times: [a, (a + b) / 2, b], look: (t) => operator.look(shot, t), hero: (t) => operator.middle(way.at(t)), size: hero.size, free: (x, y) => !operator.blocked(x, y), ground: land.height, seed: this.verse.seed * 13 + l.i * 101 + Math.round(shot.from), scale: this.verse.font === 'narrow' ? 1.35 : 1, reach: this.against(shot) ? 6 : 26 }); s.spots.set(shot, p); return p;
+  spot(s, shot, take) {
+    // A line keeps its place for as long as the take goes on, whatever the camera does.
+    if (s.spots.has(take)) return s.spots.get(take); const { operator, way, land, hero } = this.world, l = s.line, a = Math.max(l.from, shot.from), b = Math.max(a + 0.1, l.end);
+    const p = spotFor({ rows: s.rows, force: l.force, times: [a, (a + b) / 2, b], look: (t) => operator.at(t), hero: (t) => operator.middle(way.at(t)), size: hero.size, free: (x, y) => !operator.blocked(x, y), ground: land.height, seed: this.verse.seed * 13 + l.i * 101 + Math.round(shot.from), scale: this.verse.font === 'narrow' ? 1.35 : 1, reach: this.against(shot) ? 6 : 26, taken: this.slots.filter((o) => o !== s && o.line && o.line.gone > l.from && o.line.from < l.gone).map((o) => o.spots.get(take)).filter(Boolean) }); s.spots.set(take, p); return p;
   }
   stand(s, t, eye, score) {
-    const { film } = this, l = s.line, p = this.spot(s, eye.shot), T = Math.tan(film.camera.fov * Math.PI / 360), asp = film.camera.aspect, dark = this.against(eye.shot) ? 1 : 0, f = unit(eye.f), u = unit(eye.u), q = unit(cross(f, u)), k = Math.min(1, asp / 1.5);
+    const { film } = this, l = s.line, p = this.spot(s, eye.shot, eye.take), T = Math.tan(film.camera.fov * Math.PI / 360), asp = film.camera.aspect, dark = this.against(eye.shot) ? 1 : 0, f = unit(eye.f), u = unit(eye.u), q = unit(cross(f, u)), k = Math.min(1, asp / 1.5);
     // It keeps its place in the picture, but turned a little towards the middle and never quite still, as a thing that stands there.
     const h = p.h * 2 * T * p.z * k, turn = -p.x * 0.38 + 0.03 * Math.sin(t * 0.5 + l.i), c = Math.cos(turn), n = Math.sin(turn), ax = add([q[0] * c, q[1] * c, q[2] * c], f, -n), N = unit(cross(ax, u)), drift = (t - l.t) * 0.012;
     const mid = add(add(add(eye.p, f, p.z), q, p.x * T * asp * p.z), u, (p.y + drift) * T * p.z), leave = Math.max(0, (t - l.end) / (l.gone - l.end)), come = Math.min(1, (t - l.from) / 0.35); let v = 0, shine = 0;

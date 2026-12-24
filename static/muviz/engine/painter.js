@@ -16,7 +16,7 @@ import { Pace } from './draw/pace.js';
 import { review } from './draw/rushes.js';
 
 /** Raised whenever the same recipe would no longer give the same world. Older ones are then made again. */
-export const RECIPE = 2;
+export const RECIPE = 3;
 /** Slower than this, in milliseconds for one picture at the smallest size, is no film. */
 const TOO_SLOW = 90, SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
 
@@ -68,7 +68,9 @@ export class FilmPainter {
   }
   draw(t, dt) {
     const f = this.ear.update(t, dt), eye = this.world.operator.at(t);
-    if (eye.shot !== this.shot || Math.abs(t - (this.stage.lastT ?? t)) > 0.5) { this.film.known = this.stage.heroSeen = false; this.shot = eye.shot; if (this.ready && this.pace.settle()) this.fit(); }
+    if (eye.take !== this.take || Math.abs(t - (this.stage.lastT ?? t)) > 0.5) { this.film.known = this.stage.heroSeen = false; this.take = eye.take; }
+    // The rhythm is looked at when one shot passes into the next; a cut may be minutes away.
+    if (eye.shot !== this.shot) { this.shot = eye.shot; if (this.ready && this.pace.settle()) this.fit(); }
     this.stage.update(t, eye, f); this.film.fade.value = this.fade; this.film.render();
   }
   /** One picture. The page's clock arrives now and then, and time runs on by itself in between. */

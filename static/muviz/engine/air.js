@@ -24,12 +24,12 @@ const HOURS = {
   'at first light': { tall: 0.20, sun: [1.0, 0.72, 0.50], top: [0.20, 0.32, 0.56], level: [0.60, 0.37, 0.31], deep: [0.18, 0.14, 0.19], strength: 0.95, sky: 0.85, disc: 0.9, cover: 0.5, stars: 0, thick: 0.9, lamps: 0.8, span: 0.26 },
   'under a white noon sun': { tall: 1.5, sun: [1.0, 0.96, 0.88], top: [0.13, 0.27, 0.56], level: [0.62, 0.62, 0.62], deep: [0.28, 0.24, 0.20], strength: 1.6, sky: 1.0, disc: 1, cover: 0.22, stars: 0, thick: 0.6, lamps: 0.4, span: 0.22 },
   'in the last light of day': { tall: 0.17, sun: [1.0, 0.50, 0.22], top: [0.12, 0.13, 0.33], level: [0.66, 0.27, 0.13], deep: [0.12, 0.06, 0.09], strength: 1.05, sky: 0.8, disc: 1, cover: 0.55, stars: 0.1, thick: 0.9, lamps: 0.9, span: 0.34 },
-  'in the middle of the night': { tall: 0.75, sun: [0.50, 0.64, 1.0], top: [0.010, 0.018, 0.050], level: [0.040, 0.050, 0.110], deep: [0.008, 0.010, 0.022], strength: 0.55, sky: 0.6, disc: 0.30, cover: 0.35, stars: 1, thick: 0.95, lamps: 1.25, span: 1 },
+  'in the middle of the night': { tall: 0.75, sun: [0.50, 0.64, 1.0], top: [0.022, 0.040, 0.105], level: [0.070, 0.092, 0.180], deep: [0.014, 0.018, 0.036], strength: 1.25, sky: 1.7, disc: 0.30, cover: 0.35, stars: 1, thick: 0.95, lamps: 1.25, span: 1 },
   'under a storm sky': { tall: 0.60, sun: [0.74, 0.84, 0.95], top: [0.060, 0.075, 0.100], level: [0.230, 0.255, 0.285], deep: [0.045, 0.050, 0.060], strength: 0.95, sky: 1.5, disc: 0, cover: 0.95, stars: 0, thick: 1.25, lamps: 1.1, span: 0.55 },
 };
 
 /** How each step of the story is lit: how open the light, how thick the air, how strong the lamps. */
-const LIGHT = { alone: [0.42, 1.25, 0.8], leave: [0.75, 1.05, 1], travel: [0.9, 1, 1], return: [1, 0.95, 1.15], quiet: [0.55, 1.2, 0.7], gather: [0.38, 1.45, 0.7], blow: [1.1, 1.15, 1.2], peak: [2.1, 0.62, 1.9], after: [1.5, 0.75, 1.4], last: [0.6, 1.05, 0.9] };
+const LIGHT = { alone: [0.62, 1.2, 0.9], leave: [0.75, 1.05, 1], travel: [0.9, 1, 1], return: [1, 0.95, 1.15], quiet: [0.68, 1.15, 0.8], gather: [0.48, 1.35, 0.8], blow: [1.1, 1.15, 1.2], peak: [1.85, 0.7, 1.5], after: [1.35, 0.8, 1.25], last: [0.6, 1.05, 0.9] };
 
 export function airOf(treatment, laws) {
   const a = { disc: 0, cover: 0, stars: 0, span: 1, tall: 0.6, ...PLACES[treatment.cast.ground] }, H = HOURS[treatment.cast.hour];

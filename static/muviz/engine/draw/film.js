@@ -32,7 +32,7 @@ export class Film {
     // How much is spared on slow cards: 0 nothing, 2 the most. Fewer steps through the beams, fewer lamps at once.
     this.steps = uniform(BEAM_STEPS, 'int'); this.most = LAMPS;
     // The print.
-    this.time = uniform(0); this.exposure = uniform(1); this.contrast = uniform(1.16); this.fade = uniform(1); this.grain = uniform(0.022); this.sharp = uniform(40); this.depthOfField = uniform(60); this.bokeh = uniform(2.2);
+    this.time = uniform(0); this.exposure = uniform(1); this.contrast = uniform(1.07); this.fade = uniform(1); this.grain = uniform(0.022); this.sharp = uniform(40); this.depthOfField = uniform(60); this.bokeh = uniform(2.2);
     this.shadowTint = c3(0.86, 0.98, 1.1); this.lightTint = c3(1.05, 1.0, 0.94);
     this.eye = uniform(new Vector3()); this.world = uniform(new Matrix4()); this.unproject = uniform(new Matrix4()); this.now = uniform(new Matrix4()); this.before = uniform(new Matrix4()); this.sunMatrix = uniform(new Matrix4()); if (scene) this.open(scene);
   }
@@ -137,7 +137,7 @@ export class Film {
     const steady = traa(convertToTexture(this.picture), depth, velocity, camera), viewZ = shot.getViewZNode(); this.steady = steady;
     let film = steady; if (focus) film = dof(steady, viewZ, this.sharp, this.depthOfField, this.bokeh);
     if (blur) film = motionBlur(convertToTexture(film), velocity.xy.mul(vec2(0.5, -0.5)).mul(0.5), 8);
-    const kept = convertToTexture(film), halo = bloom(kept, 0.38, 0.8, 0.85); this.halo = halo;
+    const kept = convertToTexture(film), halo = bloom(kept, 0.20, 0.7, 1.0); this.halo = halo;
     this.pipeline = new RenderPipeline(this.renderer); this.pipeline.outputColorTransform = false;
     this.pipeline.outputNode = Fn(() => {
       const at = uv(), q = at.sub(0.5), edge = dot(q, q), split = q.mul(edge).mul(0.006);

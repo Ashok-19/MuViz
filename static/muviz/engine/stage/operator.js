@@ -16,7 +16,7 @@ const MOVES = {
   'by hand': { around: [1.0, 2.4], up: [-0.1, 0.2], drift: 0.2, shake: 1 }, 'find it again': { around: [1.4, 2.6], up: [0.1, 0.35], out: [1.4, 0.95] }, 'burst open': { around: [2.4, 3.1], up: [0.05, 0.25], out: [0.35, 1.25], fast: true }, 'race past': { around: [0.4, 1.0], up: [-0.1, 0.1], swing: 1.8 },
   'circle': { around: [0.8, 2.4], up: [0.1, 0.35], swing: 1.1 }, 'glide': { around: [1.3, 2.6], up: [0.05, 0.3], drift: 0.3 }, 'rise': { around: [1.8, 3.0], up: [0.1, 0.2], lift: 0.8 },
   // For the show: through the crowd, up at the sky, over the roofs, and small before something huge.
-  'sweep': { around: [0.5, 1.4], up: [0.12, 0.3], swing: 0.9 }, 'look up': { around: [2.7, 3.14], up: [-0.02, 0.05], drift: 0.15 }, 'fly over': { around: [2.2, 3.0], up: [0.55, 0.8], out: [1.3, 0.8] }, 'before the giant': { around: [2.7, 3.14], up: [-0.02, 0.06], out: [0.9, 1.15] },
+  'sweep': { around: [0.7, 1.5], up: [0, 0.02], swing: 0.6, eye: 1.75 }, 'walk': { around: [2.5, 3.0], up: [0, 0.02], drift: 0.3, out: [1.15, 0.85], eye: 1.7 }, 'look up': { around: [2.7, 3.14], up: [-0.02, 0.05], drift: 0.15 }, 'fly over': { around: [2.2, 3.0], up: [0.55, 0.8], out: [1.3, 0.8] }, 'before the giant': { around: [2.7, 3.14], up: [-0.02, 0.06], out: [0.9, 1.15] },
 };
 
 export class Operator {
@@ -53,11 +53,15 @@ export class Operator {
       if (last && last.side === c.side) s += 0.35; // stay on one side of the hero, or left and right get lost
       // The whole way of the camera has to be free, not only the places looked at above: half a second inside a wall is half a second of black.
       for (let q = 0, n = Math.ceil((shot.to - shot.from) / 0.35); q <= n && s > top; q++) { const t = mix(shot.from, shot.to, q / n); if (this.inside(this.look(c, t).p, 2.5)) s -= 40; }
+      if (last && !shot.cut && s > top) for (let q = 1; q < 9 && s > top; q++) { const e = q / 9, t = shot.from + this.passage(c) * e, v = this.between(last, c, t, smooth(0, 1, smooth(0, 1, e))); if (this.inside(v.p, 1.5)) s -= 14; else if (this.blocked(v.p, this.middle(this.way.at(t)))) s -= 0.4; }
       if (s > top) { top = s; best = c; }
     } }
     // The main light stands behind what we look at, a little to one side: that is what gives a dark thing a bright edge, and haze its beams.
     const m = this.look(best, mix(shot.from, shot.to, 0.5)), side = r.side() * r.in(0.25, 0.75), a = Math.atan2(m.f[0], m.f[2]) + side; best.light = [Math.sin(a), Math.cos(a)];
-    best.worth = top; return best;
+    best.worth = top;
+    // If every way from the last place leads through a wall, there has to be a cut after all.
+    if (last && !best.cut) for (let q = 1; q < 16; q++) { const e = q / 16; if (this.inside(this.between(last, best, shot.from + this.passage(best) * e, smooth(0, 1, smooth(0, 1, e))).p, 0.4)) { best.cut = true; break; } }
+    return best;
   }
   /** How many solid things stand close to a point without touching it. */
   beside(p) { const i = Math.floor(p[0] / 40), j = Math.floor(p[2] / 40), seen = new Set(); let n = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of this.grid.get((i + a) + ':' + (j + b)) || []) { if (seen.has(o)) continue; seen.add(o); const d = Math.hypot(o.x - p[0], o.z - p[2]) - o.radius; if (d > 2 && d < 26) n++; } return n; }
@@ -78,7 +82,7 @@ export class Operator {
   look(c, t) {
     const h = this.way.at(t), how = c.how, u = clamp((t - c.from) / Math.max(0.1, c.to - c.from)), e = how.fast ? 1 - (1 - u) ** 4 : smooth(0, 1, u) * 0.6 + u * 0.4, centre = this.middle(h);
     const angle = h.heading + c.side * (c.around + (how.swing || 0) * (e - 0.5) + (how.drift || 0) * (e - 0.5)), out = how.out ? mix(how.out[0], how.out[1], e) : 1, lift = c.up + (how.lift || 0) * e, d = c.far * out, ce = Math.cos(lift);
-    const p = [centre[0] + Math.sin(angle) * ce * d, centre[1] + Math.sin(lift) * d, centre[2] + Math.cos(angle) * ce * d], low = this.ground(p[0], p[2]) + 1.6; if (p[1] < low) p[1] = low;
+    const p = [centre[0] + Math.sin(angle) * ce * d, centre[1] + Math.sin(lift) * d, centre[2] + Math.cos(angle) * ce * d], low = this.ground(p[0], p[2]) + 1.6; if (how.eye) p[1] = this.ground(p[0], p[2]) + how.eye; else if (p[1] < low) p[1] = low;
     // Look past the hero, so that it stands to one side with room in front of it.
     const sight = c.on && c.on !== 'crowd' ? this.beyond(c, t, h, p) : null; if (sight) return sight;
     const ahead = how.ahead ? add(centre, [Math.sin(h.heading), 0, Math.cos(h.heading)], how.ahead * d) : centre, f0 = unit(sub(ahead, p)), side = unit(cross(f0, [0, 1, 0])), span = d * Math.tan(c.fov * Math.PI / 360) * 1.78, f1 = unit(sub(add(ahead, side, c.aside * span * 1.2), p));
@@ -91,5 +95,22 @@ export class Operator {
     const q = [centre[0] - to[0] * d * (1 + 0.25 * u) + side[0] * d * 0.22 * c.side, centre[1] + this.hero * 0.12, centre[2] - to[2] * d * (1 + 0.25 * u) + side[2] * d * 0.22 * c.side], low = this.ground(q[0], q[2]) + 1.3; if (q[1] < low) q[1] = low; void p;
     const f = unit(add(unit(sub(far, q)), unit(sub(centre, q)), c.on === 'giant' ? 0.7 : 0.6)), rr = unit(cross(f, [0, 1, 0])), live = 0.012 * wander(t * 0.9, this.seed + c.luck); return { p: q, f, u: unit(add(cross(rr, f), rr, live)), fov: c.on === 'giant' ? 58 : 56, focus: Math.max(2, len(sub(far, q)) * 0.6), open: 0.2, shot: c, along: u };
   }
-  at(t) { let i = 0; while (i + 1 < this.shots.length && this.shots[i + 1].from <= t) i++; return this.look(this.shots[i], t); }
+  /** How long the camera takes to come from the shot before: it never hurries, and never needs all of the shot for it. */
+  passage(c) { return Math.min(9, (c.to - c.from) * 0.7); }
+  /** Which way round the hero it goes, decided once when it sets out. Without that it could change its mind half-way. */
+  round(a, b) {
+    const known = (this.rounds ??= new WeakMap()).get(b); if (known?.a === a) return known.turn; const C = this.middle(this.way.at(b.from)), angle = (c) => { const v = this.look(c, b.from); return Math.atan2(v.p[0] - C[0], v.p[2] - C[2]); }, d = angle(b) - angle(a), turn = Math.atan2(Math.sin(d), Math.cos(d)); this.rounds.set(b, { a, turn }); return turn;
+  }
+  /** The same moment seen on the way from one place to the next. The camera goes round the hero, not through it, and a little higher in the middle. */
+  between(a, b, t, e) {
+    const A = this.look(a, t), B = this.look(b, t), C = this.middle(this.way.at(t)), rel = (v) => { const x = v.p[0] - C[0], y = v.p[1] - C[1], z = v.p[2] - C[2]; return { a: Math.atan2(x, z), d: Math.max(0.5, Math.hypot(x, z)), y }; }, p = rel(A), q = rel(B), first = this.round(a, b); let turn = q.a - p.a; turn -= Math.PI * 2 * Math.round((turn - first) / (Math.PI * 2));
+    const angle = p.a + turn * e, far = Math.exp(mix(Math.log(p.d), Math.log(q.d), e)), P = [C[0] + Math.sin(angle) * far, C[1] + mix(p.y, q.y, e) + Math.sin(Math.PI * e) * Math.min(6, far * 0.10), C[2] + Math.cos(angle) * far], low = this.ground(P[0], P[2]) + 1.5; if (P[1] < low) P[1] = low;
+    // Where it looks passes from one to the other by way of the hero, so that it never looks at nothing.
+    const home = unit(sub(C, P)), through = Math.sin(Math.PI * e) * (0.6 + 1.3 * Math.max(0, 0.4 - dot(A.f, B.f))), f = unit(add(add(A.f.map((v) => v * (1 - e)), B.f, e), home, through)), side = unit(cross(f, [0, 1, 0])), up = cross(side, f); return { ...B, p: P, f, u: unit(add(up, side, 0.006 * wander(t * 0.5, this.seed))), fov: mix(A.fov, B.fov, e), focus: Math.exp(mix(Math.log(A.focus), Math.log(B.focus), e)), open: mix(A.open, B.open, e) };
+  }
+  /** Where the camera is at a moment of the song. One take: only a shot marked as a cut starts anew. take: a number that changes at cuts. */
+  at(t) {
+    let i = 0; while (i + 1 < this.shots.length && this.shots[i + 1].from <= t) i++; const c = this.shots[i], before = this.shots[i - 1], long = this.passage(c); let take = 0; for (let k = 0; k <= i; k++) if (this.shots[k].cut) take++;
+    const v = before && !c.cut && t < c.from + long ? this.between(before, c, t, smooth(0, 1, smooth(0, 1, (t - c.from) / long))) : this.look(c, t); v.take = take; return v;
+  }
 }

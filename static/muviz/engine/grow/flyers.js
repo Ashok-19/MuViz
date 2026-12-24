@@ -347,7 +347,7 @@ export function dancer(r, laws, { height = 9, detail = 1 } = {}) {
       lay(q.sheet, q.base, nu, pts, sides, (u) => broad * q.wide * (type === 'skirt' ? (0.5 + 0.7 * Math.sin(u * 2.4)) * (u > 0.6 ? 1 - ((u - 0.6) / 0.4) * 0.88 : 1) : mix(1, tip, u * u)) * (u > 0.93 ? mix(1, 0.25, (u - 0.93) / 0.07) : 1));
     }
     const chest = J(1, 0);
-    me.lamps = [{ x: chest[0], y: chest[1], z: chest[2], reach: H * 2.4, r: 1, g: 0.45, b: 0.14, strength: H * H * (0.11 + 0.15 * e) }];
+    me.lamps = [{ x: chest[0], y: chest[1], z: chest[2], reach: 7 + H * 2.2, r: 1, g: 0.45, b: 0.14, strength: 5 + H * H * (0.16 + 0.2 * e) }];
     me.voice = e; me.heart = chest;
     return { at, middle: [0, H * 0.02, 0] };
   }

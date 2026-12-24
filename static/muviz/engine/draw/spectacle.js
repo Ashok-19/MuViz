@@ -12,14 +12,14 @@ const { attribute, uniform, uniformArray, instancedBufferAttribute, positionGeom
 const onlyLight = () => mrt({ normal: vec4(0), albedo: vec4(0), velocity: vec4(0) });
 const hue = (h, s = 1) => [0, 2 / 3, 1 / 3].map((o) => { const v = Math.abs(((h + o) % 1) * 6 - 3) - 1; return mix(1, clamp(v), s) ** 1.6; });
 
-const PEOPLE = 640, GROUPS = 4, BURSTS = 24, SPARKS = 230, BEAMS = 18, LIGHTS = 900;
+const PEOPLE = 640, GROUPS = 4, BURSTS = 24, SPARKS = 230, LIGHTS = 900;
 
 export class Spectacle {
   constructor(world, film, matter) {
     Object.assign(this, { world, film, matter, lamps: [], objects: [] }); const { way, arc, acts, score, seed } = world, r = this.r = dice(seed * 61 + 7), any = (k) => acts.some((a) => a[k]); this.bar = 240 / way.map.bpm;
     // Three strong colours that belong together, for the whole song. A soft song keeps to the one warm light of its place.
     const t = world.traits || {}, soft = (t.dance ?? 0.5) + (t.joy ?? 0.5) + (t.power ?? 0.5) - (t.tender ?? 0.5) < 0.95, first = r(); this.colours = soft ? [0, 1, 2].map((i) => world.air.spark.map((v, c) => v * [1, 1 - 0.12 * i, 1 - 0.2 * i][c])) : [first, first + r.in(0.28, 0.40), first + r.in(0.55, 0.70)].map((h) => hue(h % 1, 0.92));
-    if (any('parade')) this.makePeople(); if (any('fireworks') || any('jets')) this.makeSparks(); if (any('beams')) this.makeBeams(); if (any('lights')) this.makeLights(); if (any('giant')) this.makeGiant(); void arc; void score;
+    if (any('parade')) this.makePeople(); if (any('fireworks') || any('jets')) this.makeSparks(); if (any('lights')) this.makeLights(); if (any('giant')) this.makeGiant(); void arc; void score;
   }
   add(mesh) { mesh.frustumCulled = false; mesh.visible = false; this.objects.push(mesh); return mesh; }
 
@@ -27,24 +27,26 @@ export class Spectacle {
   makePeople() {
     const { way, land, operator, hero, arc, acts } = this.world, r = this.r, map = way.map; this.crowd = [];
     // They stand along the whole way wherever the acts call for them, thickest close to it, and never inside a wall.
-    const inner = Math.max(4.5, hero.size * (hero.lift ? 0.25 : 0.55)); for (let i = 0; i < arc.length; i++) {
+    const inner = Math.max(3.1, hero.size * (hero.lift ? 0.25 : 0.55)); for (let i = 0; i < arc.length; i++) {
       const much = acts[i].parade; if (!much) continue; const from = way.at(Math.max(0, arc[i].start - 3)).far - 25, to = way.at(Math.min(map.duration, arc[i].end + 2)).far + 70, n = Math.round((to - from) * mix(2.2, 5.5, much));
-      for (let k = 0; k < n; k++) { const far = mix(from, to, r()), q = way.at(way.when(Math.max(0, far))), side = r.side(), off = side * (inner + 24 * r() ** 1.7), x = q.x - Math.cos(q.heading) * off, z = q.z + Math.sin(q.heading) * off, y = land.height(x, z); if (operator.inside([x, y + 1, z], 0.4)) continue; this.crowd.push({ far, x, y, z, turn: q.heading + side * Math.PI / 2 + r.in(-0.35, 0.35), size: r.in(1.25, 1.6), luck: r(), group: r.int(0, GROUPS - 1) }); }
+      for (let k = 0; k < n; k++) { const far = mix(from, to, r()), q = way.at(way.when(Math.max(0, far))), side = r.side(), off = side * (inner + 24 * r() ** 1.7), x = q.x - Math.cos(q.heading) * off, z = q.z + Math.sin(q.heading) * off, y = land.height(x, z); if (operator.inside([x, y + 1, z], 0.4) || Math.abs(y - land.height(q.x, q.z)) > 1.3) continue; this.crowd.push({ far, x, y, z, turn: q.heading + side * Math.PI / 2 + r.in(-0.35, 0.35), size: r.in(0.93, 1.07), luck: r(), group: r.int(0, GROUPS - 1) }); }
     }
     this.crowd.sort((a, b) => a.far - b.far); const g = geometryOf(figure({ detail: 1 })), put = (name) => { const a = new InstancedBufferAttribute(new Float32Array(PEOPLE * 4), 4); a.setUsage(DynamicDrawUsage); this[name] = a; return instancedBufferAttribute(a); }, at = put('peopleAt'), how = put('peopleHow');
-    const bones = this.bones = uniformArray(Array.from({ length: GROUPS * 10 }, () => new Matrix4()), 'mat4'); this.boneNumbers = new Float32Array(GROUPS * 160); this.shining = uniform(0); const tints = uniformArray(this.colours.map((c) => new Vector3(...c)), 'vec3');
+    const bones = this.bones = uniformArray(Array.from({ length: GROUPS * 10 }, () => new Matrix4()), 'mat4'); this.boneNumbers = new Float32Array(GROUPS * 160); this.shining = uniform(0);
+    // Cloth dyed with what grows and lies about: indigo, madder, turmeric, undyed cotton, leaf, plum. The one strong colour is the hero's.
+    const tints = uniformArray([[0.045, 0.075, 0.20], [0.24, 0.045, 0.035], [0.36, 0.20, 0.045], [0.40, 0.355, 0.27], [0.085, 0.14, 0.055], [0.14, 0.045, 0.10]].map((c) => new Vector3(...c)), 'vec3');
     const tone = attribute('tone', 'vec4'), M = bones.element(int(how.x.mul(10).add(tone.w).add(0.5))), c = cos(at.w), s = sin(at.w), spin = (v) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s))), m = new MeshStandardNodeMaterial({ side: DoubleSide });
     m.positionNode = at.xyz.add(spin(M.mul(vec4(positionGeometry, 1)).xyz).mul(how.y)); m.normalNode = transformNormalToView(normalize(varying(spin(M.mul(vec4(normalGeometry, 0)).xyz))));
-    const kind = varying(tone.x), luck = varying(how.z), dye = tints.element(int(floor(luck.mul(2.999)))), glows = step(abs(kind.sub(2)), 0.25), cloth = step(abs(kind.sub(6)), 0.25); const fold = varying(positionGeometry.y), other = fract(luck.mul(17.3)), dress = mix3(dye.mul(other.mul(0.40).add(0.12)), vec3(0.42, 0.36, 0.28), step(0.86, other)).mul(smoothstep(0.55, 1.35, fold).mul(0.55).add(0.45)); m.colorNode = mix3(vec3(0.20, 0.105, 0.065).mul(other.mul(0.7).add(0.5)), dress, cloth); m.roughnessNode = float(0.7); m.metalness = 0;
-    m.emissiveNode = mix3(dye, vec3(1, 0.62, 0.22), 0.6).mul(glows).mul(this.shining).add(dye.mul(cloth).mul(this.shining.mul(0.012))); const mesh = this.add(new Mesh(g, m)); mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; this.people = mesh;
+    const kind = varying(tone.x), luck = varying(how.z), dye = tints.element(int(floor(luck.mul(5.999)))), glows = step(abs(kind.sub(2)), 0.25), cloth = step(abs(kind.sub(6)), 0.25), hair = step(abs(kind.sub(1)), 0.25); const fold = varying(positionGeometry.y), other = fract(luck.mul(17.3)), dress = dye.mul(other.mul(0.7).add(0.65)).mul(smoothstep(0.55, 1.35, fold).mul(0.55).add(0.45)); m.colorNode = mix3(mix3(vec3(0.23, 0.125, 0.078).mul(other.mul(0.75).add(0.45)), dress, cloth), vec3(0.012, 0.009, 0.008), hair); m.roughnessNode = float(0.7); m.metalness = 0;
+    m.emissiveNode = vec3(1, 0.58, 0.22).mul(glows).mul(this.shining); const mesh = this.add(new Mesh(g, m)); mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; this.people = mesh;
   }
   movePeople(t, h, much, score, music) {
     if (much < 0.02) return; const list = this.crowd, a = this.peopleAt.array, w = this.peopleHow.array; let i = 0, b = list.length; while (i < b) { const m = (i + b) >> 1; if (list[m].far < h.far - 45) i = m + 1; else b = m; }
-    // Near the hero they are there first; the rest follow outwards.
-    const most = Math.round(PEOPLE * clamp(much * 1.5) * [1, 0.75, 0.5][this.thrift ?? 0]); let n = 0; for (; i < list.length && n < most && list[i].far < h.far + 95; i++) { const p = list[i], d = Math.hypot(p.x - h.x, p.z - h.z), show = smooth(0, 0.35, much * 1.5 - d / 130 - p.luck * 0.15); if (show < 0.02) continue; a.set([p.x, p.y - (1 - show) * 0.4, p.z, p.turn], n * 4); w.set([p.group, p.size * show, p.luck, 0], n * 4); n++; }
+    // Near the hero they are there first; nobody stands in the lens.
+    const most = Math.round(PEOPLE * clamp(much * 1.5) * [1, 0.75, 0.5][this.thrift ?? 0]); let n = 0; for (; i < list.length && n < most && list[i].far < h.far + 95; i++) { const p = list[i], d = Math.hypot(p.x - h.x, p.z - h.z), show = smooth(0, 0.35, much * 1.5 - d / 130 - p.luck * 0.15); const eye = this.film.camera.position, close = Math.hypot(p.x - eye.x, p.y + 1 - eye.y, p.z - eye.z); if (show < 0.02 || close < 1.25) continue; a.set([p.x, p.y - (1 - show) * 0.4, p.z, p.turn], n * 4); w.set([p.group, p.size * show, p.luck, 0], n * 4); n++; }
     // Four groups, each a little later than the one before: a wave runs through the street.
     for (let g = 0; g < GROUPS; g++) steps(music.beat * (this.world.way.map.bpm > 118 ? 1 : 2) - g * 0.14 + (g % 2) * 8, this.boneNumbers, g * 160); this.bones.array.forEach((M, k) => M.fromArray(this.boneNumbers, k * 16));
-    this.peopleAt.needsUpdate = this.peopleHow.needsUpdate = true; this.people.count = n; this.people.visible = n > 0; this.shining.value = 1.3 + 3.2 * score.hit;
+    this.peopleAt.needsUpdate = this.peopleHow.needsUpdate = true; this.people.count = n; this.people.visible = n > 0; this.shining.value = 2.2 + 3 * score.hit;
   }
 
   // ------------------------------------------------------------------------------------------------ fireworks and fire
@@ -76,21 +78,6 @@ export class Spectacle {
     for (let k = n; k < BURSTS; k++) this.burstAt.array[k].set(0, -9999, 0, 9); this.sparks.count = n * SPARKS; this.sparks.visible = n > 0; void on;
   }
 
-  // ------------------------------------------------------------------------------------------------ beams
-  makeBeams() {
-    const g = new BufferGeometry(), pos = [], idx = [], N = 14; for (let j = 0; j <= 1; j++) for (let i = 0; i <= N; i++) pos.push(Math.cos(i / N * TAU), j, Math.sin(i / N * TAU)); for (let i = 0; i < N; i++) idx.push(i, i + 1, N + 1 + i + 1, i, N + 1 + i + 1, N + 1 + i); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx);
-    const put = (name) => { const a = new InstancedBufferAttribute(new Float32Array(BEAMS * 4), 4); a.setUsage(DynamicDrawUsage); this[name] = a; return instancedBufferAttribute(a); }, at = put('beamAt'), dir = put('beamTo'), tint = put('beamColour'), D = dir.xyz, side = normalize(vec3(D.z, 0, D.x.negate()).add(vec3(1e-4, 0, 0))), up = side.cross(D), p = positionGeometry, R = mix3(float(0.35), dir.w.mul(0.055), p.y), out = side.mul(p.x).add(up.mul(p.z)), P = at.xyz.add(D.mul(p.y.mul(dir.w))).add(out.mul(R));
-    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }); m.mrtNode = onlyLight(); m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(P, 1)); const N1 = varying(out), V = varying(normalize(cameraPosition.sub(P))), far = varying(p.y), col = varying(tint), near = varying(length(cameraPosition.sub(P)));
-    m.colorNode = vec4(col.xyz.mul(col.w).mul(abs(dot(normalize(N1), V)).pow(2.2)).mul(float(1).sub(far).pow(1.4)).mul(smoothstep(0, 0.02, far)).mul(smoothstep(2, 12, near)), 1); const mesh = this.add(new Mesh(g, m)); mesh.count = BEAMS; mesh.renderOrder = 6; this.rays = mesh;
-  }
-  moveBeams(t, h, much, score, music) {
-    if (much < 0.02) return; const { way, land } = this.world, STEP = 22, first = Math.floor(h.far / STEP) - 1, a = this.beamAt.array, d = this.beamTo.array, c = this.beamColour.array;
-    // They stand along the way in pairs, cross and part with the bars, and jump to another colour on every fourth beat.
-    for (let i = 0; i < BEAMS; i++) { const pair = first + (i >> 1), side = i % 2 ? 1 : -1, q = way.at(way.when(Math.max(0, pair * STEP))), off = side * (15 + 9 * Math.abs(wander(pair * 1.7, 5))), x = q.x - Math.cos(q.heading) * off, z = q.z + Math.sin(q.heading) * off, swing = Math.sin(music.bar * Math.PI + pair * 0.9) * 0.55 * side + side * 0.12, lean = 0.35 * Math.sin(music.bar * Math.PI * 0.5 + pair * 0.6), l = Math.hypot(swing, 1, lean), S = Math.sin(q.heading), C = Math.cos(q.heading), tint = this.colours[(pair + Math.floor(music.beat / 4) + 3000) % 3], on = much * (0.30 + 0.9 * (pair % 2 ? score.hit : score.answer) + 0.25 * score.swell);
-      a.set([x, land.height(x, z) + 0.5, z, 0], i * 4); d.set([(-C * swing + S * lean) / l, 1 / l, (S * swing + C * lean) / l, 150], i * 4); c.set([...tint, on * 1.1], i * 4); }
-    this.beamAt.needsUpdate = this.beamTo.needsUpdate = this.beamColour.needsUpdate = true; this.rays.visible = true;
-  }
-
   // ------------------------------------------------------------------------------------------------ small lights that rise
   makeLights() {
     const r = this.r, seed = new Float32Array(LIGHTS * 4); for (let i = 0; i < seed.length; i++) seed[i] = r(); const q = instancedBufferAttribute(new InstancedBufferAttribute(seed, 4)), t = this.film.time, eye = this.film.eye, box = vec3(170, 84, 170); this.lightsOn = uniform(0);
@@ -120,7 +107,7 @@ export class Spectacle {
   /** now: what the actor gets. Returns how much of what is on. */
   update(t, now) {
     const { arc, acts } = this.world, on = onAt(acts, arc, t, this.bar), { h, score, music } = now; this.lamps = []; for (const o of this.objects) o.visible = false;
-    if (this.people) this.movePeople(t, h, on.parade || 0, score, music); if (this.sparks) this.moveSparks(t, on); if (this.rays) this.moveBeams(t, h, on.beams || 0, score, music); if (this.floating) { this.lightsOn.value = on.lights || 0; this.floating.visible = (on.lights || 0) > 0.01; } if (this.giant) this.moveGiant(t, now, on.giant || 0);
+    if (this.people) this.movePeople(t, h, on.parade || 0, score, music); if (this.sparks) this.moveSparks(t, on); if (this.floating) { this.lightsOn.value = on.lights || 0; this.floating.visible = (on.lights || 0) > 0.01; } if (this.giant) this.moveGiant(t, now, on.giant || 0);
     return on;
   }
 }

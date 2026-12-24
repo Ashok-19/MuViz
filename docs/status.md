@@ -28,7 +28,12 @@
    | the great moment | a wave of light wakes every window, and they stay awake |
 
    `film.mjs --link 120-128` measures it: after a clear hit the light now jumps by 25% (it was 4%) and the movement by 132% (it was 24%). Still open: what the treatment promises for the great moment ("a wave as tall as a house", "the hero becomes what it was looking for") and the motif.
-   **The show** (`engine/acts.js` decides, `draw/spectacle.js` carries it out): one hero on its way was not enough to watch for a whole song. Each strong part now brings something large (a street full of dancers, fireworks, fire on the beat, beams, leaping towers, rising lights), each return brings one more, and the great moment brings all of it and a giant of the hero's own kind on ground that was kept open for it. Only what suits the song may come: no beams for a soft one, none in daylight. Every other shot leaves the hero and looks at the show.
+   **Being there, not watching a show.** A version with beams, leaping towers and a giant in every party song was tried on 24 December and thrown out: it was large, and it kept you outside. What the GPT-Ada films do instead, and what holds here now:
+   - *One take.* The camera passes from shot to shot without a cut (`Operator.at`, `between`); it cuts only where the music tears, 2 to 8 times a song (it was 18 to 74). It goes round the hero one way, never through a wall.
+   - *Eye height.* Among people the camera stands where a person would, with shoulders and hands in front of it.
+   - *One sun.* It stays where it is for the whole film and does not blink with the drums; people, cloth and wheels move with them.
+   - *Plain colours.* Cloth dyed with indigo, madder, turmeric. The one strong colour is the hero's.
+   - *Little at once.* At most two things around the hero (`engine/acts.js` decides, `draw/spectacle.js` carries it out), and only what suits the song.
 4. **Heroes: eleven can play.** `heroes.js` says who, how fast, how high and how the camera takes them; `draw/actor.js` moves them with the music. The director only casts those (`can: READY`).
    - `grow/machines.js`: `car`, `train` (with `track`), `walker` (the director's `machine`), `drum`. Rigid parts moved by bones: `pose(machine, { time, distance, strikes })`, `posed`, `lightsAt`, and `dress(machine, { THREE, noiseAt, matter })` for the look.
    - `grow/flyers.js`: `cloth`, `dancer` (the director's `masks`), `pages` (the director's `letters`), `lantern`, `bird`, `wolf`. `hero.move(t, cue)` is a pure function of time; `cue` carries path, beat, energy and wind. `draw/flyers.js` has their look: `dress(made, { film, sun, sunLight, age })`.

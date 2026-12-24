@@ -89,26 +89,28 @@ const SHOTS = {
 
 /** What there is to look at besides the hero, for each piece of the show, and how it is filmed. */
 const SIGHTS = {
-  parade: [['crowd', 'wide', 'sweep', 'the whole street dances'], ['crowd', 'near', 'pass close', 'one of them, close']], fireworks: [['sky', 'vast', 'look up', 'the sky answers']], beams: [['sky', 'vast', 'look up', 'light fills the air']],
-  jets: [['all', 'wide', 'alongside', 'fire on both sides']], jump: [['all', 'vast', 'fly over', 'the whole place moves']], lights: [['sky', 'vast', 'look up', 'they rise all around']], giant: [['giant', 'vast', 'before the giant', 'to feel how small we are'], ['giant', 'wide', 'before the giant', 'it looks at us']],
+  parade: [['crowd', 'near', 'walk', 'we walk among them'], ['crowd', 'middle', 'sweep', 'the whole street dances']], fireworks: [['sky', 'vast', 'look up', 'the sky answers']],
+  jets: [['all', 'wide', 'alongside', 'fire on both sides']], lights: [['sky', 'vast', 'look up', 'they rise all around']], giant: [['giant', 'vast', 'before the giant', 'to feel how small we are'], ['giant', 'wide', 'before the giant', 'it looks at us']],
 };
 
 /** Cuts lie on bars. A calm song looks at one thing for long; a restless one changes sooner. Two shots in a row are never equally close.
     Where the show is on, every other shot leaves the hero and looks at what is happening. */
 function shotsOf(arc, bars, traits, r, acts = []) {
-  const out = []; let size = null, side = r.side();
+  // The film is one take. It only cuts where the music tears: on the first blow, and into the great moment.
+  const out = []; let size = null, side = r.side(), blown = false;
   for (const step of arc) {
-    const list = SHOTS[step.role], calm = 1 - (0.5 * traits.restless + 0.5 * traits.power), long = (6 + 10 * calm) * (step.role === 'peak' ? 0.7 : step.force < 0.3 ? 1.5 : 1), show = Object.entries(acts[step.part] || {}).sort((a, b) => b[1] - a[1]).map(([k]) => k), bar = bars.length > 2 ? (bars[bars.length - 1] - bars[0]) / (bars.length - 1) : 2;
-    const brisk = show.length ? Math.max(2.3, bar * (0.4 * traits.restless + 0.6 * traits.dance > 0.62 ? 2 : traits.power > 0.6 ? 3 : 4)) : 99, span = Math.min(long, brisk), sights = show.flatMap((k) => SIGHTS[k]); if (show.includes('giant')) sights.sort((a, b) => (b[0] === 'giant') - (a[0] === 'giant')); let turn = show.includes('giant') ? 0 : step.part;
+    const tears = step.role === 'peak' || (step.role === 'blow' && !blown); if (step.role === 'blow') blown = true;
+    const list = SHOTS[step.role], calm = 1 - (0.5 * traits.restless + 0.5 * traits.power), long = (11 + 11 * calm) * (step.force < 0.3 ? 1.3 : 1), show = Object.entries(acts[step.part] || {}).sort((a, b) => b[1] - a[1]).map(([k]) => k), bar = bars.length > 2 ? (bars[bars.length - 1] - bars[0]) / (bars.length - 1) : 2;
+    const span = Math.max(long, bar * 4), sights = show.flatMap((k) => SIGHTS[k]); if (show.includes('giant')) sights.sort((a, b) => (b[0] === 'giant') - (a[0] === 'giant')); let turn = show.includes('giant') ? 0 : step.part;
     const near = (t) => bars.reduce((best, b) => (Math.abs(b - t) < Math.abs(best - t) ? b : best), t + 1e3);
     let from = step.start, n = 0;
     while (from < step.end - 0.01) {
       let to = near(from + span); if (!(to > from + 1.5) || to > step.end - span * 0.45) to = step.end;
       let k = n % list.length; if (list[k][0] === size) k = (k + 1) % list.length;
       // First the great thing that has just begun, then the hero in the middle of it, and so on in turn.
-      if (sights.length && n % 2 === (step.role === 'peak' || step.role === 'blow' ? 0 : 1)) { let q = 0; while (q < sights.length && sights[(turn + q) % sights.length][1] === size) q++; const [on, as, move, why] = sights[(turn + q) % sights.length], how = as !== size ? as : size === 'wide' ? 'near' : 'wide'; turn += q + 1; side = -side; out.push({ from, to, part: step.part, on, size: size = how, move, why, heroSide: side < 0 ? 'left' : 'right' }); from = to; n++; continue; }
-      if (r.yes(0.6)) side = -side;
-      out.push({ from, to, part: step.part, size: size = list[k][0], move: list[k][1], why: list[k][2], heroSide: side < 0 ? 'left' : 'right' });
+      if (sights.length && n % 2 === (step.role === 'peak' || step.role === 'blow' ? 0 : 1)) { let q = 0; while (q < sights.length && sights[(turn + q) % sights.length][1] === size) q++; const [on, as, move, why] = sights[(turn + q) % sights.length], how = as !== size ? as : size === 'wide' ? 'near' : 'wide'; turn += q + 1; out.push({ from, to, part: step.part, on, size: size = how, move, why, cut: !out.length || (tears && !n), heroSide: side < 0 ? 'left' : 'right' }); from = to; n++; continue; }
+      if (r.yes(0.3)) side = -side;
+      out.push({ from, to, part: step.part, size: size = list[k][0], move: list[k][1], why: list[k][2], cut: !out.length || (tears && !n), heroSide: side < 0 ? 'left' : 'right' });
       from = to; n++;
     }
   }

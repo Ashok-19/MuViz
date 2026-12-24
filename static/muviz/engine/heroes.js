@@ -18,7 +18,7 @@ const HEROES = {
   machine: { make: machines.walker, far: machines.walker, moves: 'bones', size: 11, rise: 4.8, pace: [1.6, 3.6], lift: 0, aisle: 17 },
   drum: { make: machines.drum, far: machines.drum, moves: 'bones', size: 6, rise: 2.3, pace: [2, 7], lift: 0, aisle: 13 },
   cloth: { make: flyers.cloth, far: (r, laws) => flyers.cloth(r, laws, { detail: 0 }), moves: 'sheets', size: 14, back: 4, pace: [2.5, 9], lift: 0.7, aisle: 20 },
-  masks: { make: flyers.dancer, far: (r, laws) => flyers.dancer(r, laws, { detail: 0.5 }), moves: 'sheets', size: 10, pace: [1.5, 5], lift: 0.5, aisle: 17 },
+  masks: { make: (r, laws) => flyers.dancer(r, laws, { height: 3.6 }), far: (r, laws) => flyers.dancer(r, laws, { height: 3.6, detail: 0.5 }), moves: 'sheets', size: 4.2, pace: [0.8, 1.9], lift: 0, stand: 1.9, aisle: 9 },
   letters: { make: flyers.pages, far: (r, laws) => flyers.pages(r, laws, { detail: 0 }), moves: 'sheets', size: 14, back: 7, pace: [2.5, 9], lift: 0.7, aisle: 20 },
   lantern: { make: flyers.lantern, far: (r, laws) => flyers.lantern(r, laws, { detail: 0 }), moves: 'sheets', size: 10, pace: [1.5, 5], lift: 0.7, aisle: 17 },
   bird: { make: flyers.bird, far: (r, laws) => flyers.bird(r, laws, { detail: 0 }), moves: 'sheets', size: 11, pace: [4, 10], lift: 1, aisle: 22 },

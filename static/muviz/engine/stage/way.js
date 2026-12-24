@@ -25,6 +25,7 @@ export class Way {
     for (const d of map.drops) for (let i = Math.max(0, Math.floor((d.t - 0.8) * RATE)); i < Math.min(n, (d.t + 6) * RATE); i++) { const x = i / RATE - d.t; v[i] *= x < 0 ? mix(1, 0.35, smooth(-0.8, -0.05, x)) : 1 + 1.3 * d.s * Math.exp(-x * 0.9); }
     this.speed = stride ? marched(v, map.beats, stride) : even(v, 3); this.x = new Float64Array(n); this.y = new Float64Array(n); this.z = new Float64Array(n); this.turn = new Float32Array(n); this.far = new Float64Array(n); let far = 0;
     for (let i = 1; i < n; i++) { const step = this.speed[i] / RATE; this.far[i] = far += step; const h = this.turn[i] = bend * (0.55 * wander(far / 260, seed) + 0.25 * wander(far / 90, seed + 5)); this.x[i] = this.x[i - 1] + Math.sin(h) * step; this.z[i] = this.z[i - 1] + Math.cos(h) * step; }
+    this.turn[0] = this.turn[1];
     for (let i = 0; i < n; i++) this.y[i] = height(i / RATE, this.x[i], this.z[i]);
     this.y = Float64Array.from(even(this.y, RATE * 1.5)); this.length = far;
   }

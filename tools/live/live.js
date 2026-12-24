@@ -34,7 +34,7 @@ async function begin(song, lrc) {
   audio.src = URL.createObjectURL(song); $('ask').hidden = true; $('facts').hidden = false; audio.play().catch(() => { $('ask').hidden = false; $('say').textContent = 'Ready.'; $('choose').hidden = false; $('choose').textContent = 'Play'; $('choose').onclick = () => { $('ask').hidden = true; audio.play(); }; }); requestAnimationFrame(loop);
 }
 function draw(t, dt) {
-  const f = ear.update(t, dt), eye = world.operator.at(t); if (eye.shot.from !== shotFrom || Math.abs(t - (stage.lastT ?? t)) > 0.5) { film.known = false; stage.heroSeen = false; shotFrom = eye.shot.from; if (pace.settle() && !scale) size(); } stage.update(t, eye, f); film.render(); return eye;
+  const f = ear.update(t, dt), eye = world.operator.at(t); if (eye.take !== shotFrom || Math.abs(t - (stage.lastT ?? t)) > 0.5) { film.known = false; stage.heroSeen = false; shotFrom = eye.take; if (pace.settle() && !scale) size(); } stage.update(t, eye, f); film.render(); return eye;
 }
 function loop(now) {
   requestAnimationFrame(loop); const ms = pace.due(now); if (!ms || (audio.paused && !asked)) return; asked = false; const eye = draw(audio.currentTime, Math.min(0.1, ms / 1000)); if (++count % 15 || pace.times.length < 15) return;
