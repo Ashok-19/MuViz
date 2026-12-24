@@ -425,5 +425,6 @@ export function readWords({ title = '', lines = [], duration = 0 } = {}) {
     images,
     perSecond: wordsPerSecond(lines, sung.reduce((n, t) => n + t.length, 0), duration),
     repeats: repeatsOf(sung),
+    lines: lines.filter(l => l?.w && Number.isFinite(l.t)).map(l => ({ t: l.t, w: l.w })), // for asking single parts of the song
   };
 }

@@ -1,9 +1,11 @@
 // The stage: puts the pieces of a world in front of the camera. It holds everything the song will ever need, but draws only what can be
 // seen now: near things in full, far things as an outline with lights, and nothing behind the camera or lost in the haze.
 import { TSL, BufferGeometry, BufferAttribute, InstancedMesh, InstancedBufferAttribute, Mesh, Matrix4, Quaternion, Euler, Vector3, Scene, DirectionalLight, HemisphereLight, Color, PlaneGeometry, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Vector4, AdditiveBlending, DynamicDrawUsage } from '../../vendor/three.js';
-import { dice, mix, wander } from '../../voyage/maths.js';
+import { dice, mix, smooth, wander } from '../../voyage/maths.js';
 import { Matter } from './matter.js';
 import { lightAt } from '../air.js';
+import { risen, fresh } from '../growth.js';
+import { makeRoom } from '../world.js';
 import { geometryOf } from './shape.js';
 import { actor } from './actor.js';
 import { Letters } from './letters.js';
@@ -19,19 +21,24 @@ const onlyLight = () => mrt({ normal: vec4(0), albedo: vec4(0), velocity: vec4(0
 class Crowd {
   constructor(shapes, material, items, { near = 14, far = 260, reach = 420, big = 0.34 }) {
     this.items = items; this.reach = reach; this.big = big; this.M = new Matrix4(); this.Q = new Quaternion(); this.E = new Euler(); this.P = new Vector3(); this.S = new Vector3();
-    this.kinds = shapes.map((s) => [[s.near, near], [s.far, far]].map(([shape, most]) => { const m = new InstancedMesh(geometryOf(shape), material, most); m.instanceMatrix.setUsage(DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; return m; }));
+    this.kinds = shapes.map((s) => [[s.near, near], [s.far, far]].map(([shape, most]) => { const m = new InstancedMesh(geometryOf(shape), material, most); m.instanceMatrix.setUsage(DynamicDrawUsage); m.count = 0; m.geometry.setAttribute('fresh', new InstancedBufferAttribute(new Float32Array(most), 1).setUsage(DynamicDrawUsage)); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; return m; }));
     this.meshes = this.kinds.flat(); this.high = shapes.map((s, i) => this.kinds[i][0].geometry.boundingBox.max.y); this.wide = shapes.map((s, i) => this.kinds[i][0].geometry.boundingSphere.radius);
   }
-  /** Which ones, and how finely. eye: { p, f, fov }. */
-  update(eye) {
+  hide() { for (const m of this.meshes) m.visible = false; return 0; }
+  /** One of each, somewhere: so that the graphics card has them before they are needed. */
+  warm() { for (const m of this.meshes) { m.count = 1; m.visible = true; m.setMatrixAt(0, this.M.identity()); m.instanceMatrix.needsUpdate = true; } }
+  /** Which ones, how finely, and how far each has come up by now. eye: { p, f, fov }. */
+  update(eye, t) {
     const tan = Math.tan(eye.fov * Math.PI / 360), full = this.kinds.map(() => [0, 0]), seen = [];
-    for (const o of this.items) { const x = o.x - eye.p[0], y = o.y - eye.p[1], z = o.z - eye.p[2], d = Math.hypot(x, z), R = this.wide[o.kit] * o.size; if (d > this.reach + R) continue; const ahead = x * eye.f[0] + y * eye.f[1] + z * eye.f[2]; if (ahead < -R - 30) continue; seen.push([d - R, o, R]); }
+    for (const o of this.items) { if (o.born > t || o.gone + 0.9 < t) continue; const x = o.x - eye.p[0], y = o.y - eye.p[1], z = o.z - eye.p[2], d = Math.hypot(x, z), R = this.wide[o.kit] * o.size; if (d > this.reach + R) continue; const ahead = x * eye.f[0] + y * eye.f[1] + z * eye.f[2]; if (ahead < -R - 30) continue; seen.push([d - R, o, R]); }
     seen.sort((a, b) => a[0] - b[0]);
     for (const [d, o, R] of seen) {
       const kind = this.kinds[o.kit], size = R / (Math.max(3, d) * tan), k = size > this.big && full[o.kit][0] < kind[0].instanceMatrix.count ? 0 : 1, mesh = kind[k]; if (full[o.kit][k] >= mesh.instanceMatrix.count) continue;
-      this.E.set(o.lean || 0, o.turn, (o.lean || 0) * 0.6); this.M.compose(this.P.set(o.x, o.y, o.z), this.Q.setFromEuler(this.E), this.S.set(o.size, o.tall || o.size, o.long || o.size)); mesh.setMatrixAt(full[o.kit][k]++, this.M);
+      const up = risen(o, t), tall = o.tall || o.size, own = o.grows ? Math.max(0.01, up) : 1, at = full[o.kit][k]++; this.E.set(o.lean || 0, o.turn, (o.lean || 0) * 0.6);
+      // What lives grows from where it stands; what was built or broken comes up out of the ground, and goes back into it.
+      this.M.compose(this.P.set(o.x, o.grows ? o.y : o.y - (1 - up) * (o.high || 0) * tall * 1.03, o.z), this.Q.setFromEuler(this.E), this.S.set(o.size * own, tall * own, (o.long || o.size) * own)); mesh.setMatrixAt(at, this.M); mesh.geometry.attributes.fresh.array[at] = fresh(o, t);
     }
-    this.kinds.forEach((kind, i) => kind.forEach((m, k) => { m.count = full[i][k]; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; }));
+    this.kinds.forEach((kind, i) => kind.forEach((m, k) => { m.count = full[i][k]; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = m.geometry.attributes.fresh.needsUpdate = true; }));
     return full.reduce((n, f, i) => n + f[0] * this.kinds[i][0].geometry.index.count / 3 + f[1] * this.kinds[i][1].geometry.index.count / 3, 0);
   }
 }
@@ -39,12 +46,13 @@ class Crowd {
 export class Stage {
   /** world: { laws, way, towers, small, land, kits: { towers, small }, hero }, all made before. */
   constructor(world, film) {
-    this.world = world; this.film = film; this.scene = new Scene(); const m = this.matter = new Matter(), L = world.laws; Object.assign(m, {}); m.age.value = L.age; m.wet.value = L.wetness; m.green.value = 0.25 + 0.75 * L.growth; this.awake = m.awake.value = mix(0.62, 0.3, L.age);
-    this.towers = new Crowd(world.kits.towers, m.solid, world.towers, { near: 5, far: 90, reach: 460 }); this.small = new Crowd(world.kits.small, m.solid, world.small, { near: world.ground === 'field' ? 46 : 22, far: world.ground === 'field' ? 420 : 240, reach: 130, big: 0.07 }); this.bridges = new Crowd(world.kits.bridges, m.solid, world.bridges, { near: 5, far: 40, reach: 330, big: 0.4 }); this.scene.add(...this.towers.meshes, ...this.small.meshes, ...this.bridges.meshes); this.soil = m.make({ floor: true, water: world.ground === 'water' });
-    const place = world.place; for (const [name, rgb] of Object.entries(place.colours)) m[name].value.set(...rgb); m.wet.value = Math.max(L.wetness, place.slick ?? 0); m.mirror.value = { water: 1, ice: 0.6, city: 0.75 }[world.ground] ?? 0; m.puddles.value = world.ground === 'city' ? 1 : 0;
+    this.world = world; this.film = film; this.scene = new Scene(); const m = this.matter = new Matter(), L = world.laws; m.own.set(world.realms[0]);
+    // Every place of the journey has its own crowds; only those of the place that is and of the one that comes are ever looked through.
+    this.places = world.realms.map((q, k) => { const own = m.solids[k % 2], field = q.ground === 'field'; return { towers: new Crowd(q.kits.towers, own, q.towers, { near: 5, far: 90, reach: 460 }), small: new Crowd(q.kits.small, own, q.small, { near: field ? 46 : 22, far: field ? 420 : 240, reach: 130, big: 0.07 }), bridges: new Crowd(q.kits.bridges, own, q.bridges, { near: 5, far: 40, reach: 330, big: 0.4 }) }; });
+    for (const q of this.places) for (const c of Object.values(q)) for (const mesh of c.meshes) this.scene.add(mesh);
     this.sun = new DirectionalLight(new Color(0.55, 0.92, 1), 1.6); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 1, far: 620 }); this.sun.shadow.normalBias = 0.12; this.sky = new HemisphereLight(0x4a9ab8, 0x081420, 0.6); this.scene.add(this.sun, this.sun.target, this.sky);
     if (world.verse) { this.letters = new Letters(world, film); this.scene.add(...this.letters.objects); }
-    this.patches = new Map(); this.hero = actor(world.hero, world, film, m); this.scene.add(...this.hero.objects); this.show = new Spectacle(world, film, m); this.scene.add(...this.show.objects); world.operator.sights = this.show; if (world.rails) { this.rails = new Crowd(world.rails.kits, m.solid, world.rails.items, { near: 14, far: 40, reach: 200, big: 0.12 }); this.scene.add(...this.rails.meshes); } this.makeDust(dice(world.seed + 5)); if (world.thread) this.makeThread(); if (world.fish) this.makeFish(world.fish, dice(world.seed + 9));
+    this.patches = new Map(); this.hero = actor(world.hero, world, film, m); this.scene.add(...this.hero.objects); this.show = new Spectacle(world, film, m); this.scene.add(...this.show.objects); world.operator.sights = this.show; if (world.rails) { this.rails = new Crowd(world.rails.kits, m.solid, world.rails.items, { near: 14, far: 40, reach: 200, big: 0.12 }); this.scene.add(...this.rails.meshes); } this.makeDust(dice(world.seed + 5)); if (world.thread) this.makeThread(); const sea = world.realms.find((q) => q.fish); if (sea) this.makeFish(sea.fish, dice(world.seed + 9));
   }
 
   /** What floats in the medium, near the camera: it shows that there is something between things, and which way it moves. */
@@ -74,22 +82,36 @@ export class Stage {
   }
   swim(t, score) { for (let k = 0; k < 3; k++) { const h = this.world.way.at(Math.max(0, t + [5, -3, 12][k])), a = h.heading + [1.2, -1.6, 0.4][k] + 0.7 * wander(t * 0.05, 300 + k), d = [24, 30, 38][k] + 6 * wander(t * 0.07, 310 + k); this.shoals.array[k].set(h.x + Math.sin(a) * d, h.y + [4, -3, 12][k] + 4 * wander(t * 0.09, 320 + k), h.z + Math.cos(a) * d, [8, 11, 14][k] * (1 - 0.22 * score.hit + 1.1 * score.burst)); } }
 
-  ground(eye) {
-    const land = this.world.land, W = 64, i0 = Math.floor(eye.p[0] / W), j0 = Math.floor(eye.p[2] / W), want = new Set();
-    for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const d = Math.hypot(i, j); if (d > 4.3) continue; const x = (i0 + i + 0.5) * W - eye.p[0], z = (j0 + j + 0.5) * W - eye.p[2]; if (x * eye.f[0] + z * eye.f[2] < -W * 1.1) continue; const cells = d < 1.6 ? 64 : d < 2.9 ? 28 : 12, key = (i0 + i) + ':' + (j0 + j) + ':' + cells; want.add(key); if (!this.patches.has(key)) { const mesh = new Mesh(geometryOf(land.patch((i0 + i) * W, (j0 + j) * W, W, cells)), this.soil); mesh.receiveShadow = true; this.patches.set(key, mesh); this.scene.add(mesh); } }
-    for (const [key, mesh] of this.patches) if (!want.has(key)) { this.scene.remove(mesh); mesh.geometry.dispose(); this.patches.delete(key); }
+  /** The ground around the camera. Each piece knows its shape in this place and in the next one, so it can turn from one into the other.
+      When the next change comes into sight, old pieces are replaced a few at a time; what they look like is the same. */
+  ground(eye, t, jump) {
+    const { land, realms } = this.world, k = land.pair(t), W = 64, i0 = Math.floor(eye.p[0] / W), j0 = Math.floor(eye.p[2] / W), want = new Set(); let left = jump ? 1e3 : 2;
+    const make = (key, x, z, cells) => { const own = realms[k].land.patch(x, z, W, cells), other = realms[k + 1]?.land.patch(x, z, W, cells) ?? own, g = geometryOf(own), n = own.position.length / 3, next = new Float32Array(n * 4); for (let i = 0; i < n; i++) { next[i * 4] = other.normal[i * 3]; next[i * 4 + 1] = other.normal[i * 3 + 2]; next[i * 4 + 2] = other.position[i * 3 + 1]; next[i * 4 + 3] = other.tone[i * 4 + 1]; } g.setAttribute('next', new BufferAttribute(next, 4)); const mesh = new Mesh(g, this.matter.soils[k % 2]); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.pair = k; this.patches.set(key, mesh); this.scene.add(mesh); };
+    const drop = (key, mesh) => { this.scene.remove(mesh); mesh.geometry.dispose(); this.patches.delete(key); };
+    for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const d = Math.hypot(i, j); if (d > 4.3) continue; const x = (i0 + i + 0.5) * W - eye.p[0], z = (j0 + j + 0.5) * W - eye.p[2]; if (x * eye.f[0] + z * eye.f[2] < -W * 1.1) continue; const cells = d < 1.6 ? 64 : d < 2.9 ? 28 : 12, key = (i0 + i) + ':' + (j0 + j) + ':' + cells, was = this.patches.get(key); want.add(key); if (was && (was.pair === k || (was.pair === k - 1 && --left < 0))) continue; if (was) drop(key, was); make(key, (i0 + i) * W, (j0 + j) * W, cells); }
+    for (const [key, mesh] of this.patches) if (!want.has(key)) drop(key, mesh);
   }
+  /** What the two places that are there now are made of, and how far the new one has come. */
+  turn(t, score) {
+    const { realms, fronts, land } = this.world, m = this.matter, k = land.pair(t), f = fronts[k]?.now(t), put = (v, q) => v.value.set(q.x, q.z, q.R, q.edge);
+    if (this.pair !== k) { this.pair = k; m.skins[k % 2].set(realms[k]); m.skins[1 - (k % 2)].set(realms[k + 1] ?? realms[k]); }
+    put(m.fronts[k % 2], f ?? { x: 0, z: 0, R: -1e3, edge: 1 }); put(m.fronts[1 - (k % 2)], { x: 0, z: 0, R: 1e6, edge: 90 }); m.birth.value = 0.5 + 1.6 * score.hit; this.there = fronts[k] && t >= fronts[k].at ? [k, k + 1] : [k];
+  }
+  /** After a shot was changed: other things have to make room. */
+  again() { makeRoom(this.world); this.places.forEach((q, k) => { q.small.items = this.world.realms[k].small; }); }
+  /** Draws everything once that will come later in the song, so that nothing has to wait for the graphics card then. */
+  warm() { for (const q of this.places) for (const c of Object.values(q)) c.warm(); }
 
   /** The light of this moment, as the story wants it. */
   lit(t, music, eye, score) {
-    const a = this.world.air, L = lightAt(this.world.arc, t, 60 / this.world.way.map.bpm), F = this.film, W = this.world.score, set = (u, v, k = 1) => u.value.set(v[0] * k, v[1] * k, v[2] * k); this.breath = L;
+    const a = this.world.airAt(t), L = lightAt(this.world.arc, t, 60 / this.world.way.map.bpm), F = this.film, W = this.world.score, set = (u, v, k = 1) => u.value.set(v[0] * k, v[1] * k, v[2] * k); this.breath = L;
     F.disc.value = a.disc; F.cover.value = a.cover; F.stars.value = a.stars;
     // Loud parts are bright and clear, soft ones dim and close; a hit is only felt in it: the sun of a real place does
     // not blink. What the drums move are the things in the place.
-    L.open *= mix(0.78, 1.08, score.swell) * (1 + 0.06 * score.hit + 0.03 * score.answer + 0.35 * score.burst); L.open **= a.span; if (this.world.ground !== 'deep') L.open = Math.min(a.span < 0.3 ? 1.3 : 1.75, L.open); L.lamps *= mix(0.7, 1.15, score.swell); L.thick *= mix(1.25, 0.95, score.swell); F.exposure.value = 1 + 0.02 * score.hit + 0.08 * score.burst;
-    F.ring(score.rings); set(F.ringColour, a.spark); const m = this.matter; m.answer.value = score.answer; m.which.value = score.which; m.awake.value = this.awake * (t < W.peak ? 0.72 : 1); const p = t < W.peak ? null : (W.from ??= this.world.way.at(W.peak)); m.woken.value.set(p?.x ?? 0, p?.z ?? 0, score.woken);
-    F.thick.value = a.thick * L.thick; set(F.lets, a.lets); set(F.top, a.top, L.open); set(F.level, a.level, L.open); set(F.deep, a.deep, L.open); set(F.sun, a.sun, L.open); F.fall.value = a.fall; F.surface.value = a.surface; F.shafts.value = a.shafts * (0.55 + 0.6 * score.swell + 0.12 * score.hit); F.patches.value = a.patches; F.back.value = a.back ?? 0.34; F.halos.value = (a.halos ?? 0.7) * 0.6; const way = this.world.sunWay, up = a.tall ?? 0.6; void eye; F.sunDir.value.set(way[0], up, way[1]).normalize(); if (a.stone && this.world.ground === 'deep') set(this.matter.stone, a.stone);
-    this.sun.color.setRGB(...a.sun); this.sun.intensity = a.strength * L.open; const under = this.world.ground === 'deep'; this.sky.color.setRGB(...a.top.map((v, i) => (under ? v : v + 0.9 * a.level[i]))); this.sky.groundColor.setRGB(...a.level); this.sky.intensity = a.sky * 2.2 * L.open; this.matter.glow.value = 5.2 * L.lamps * (1 + 0.15 * score.hit); this.dustGlow.value = 0.4 * L.open * (1 + 2.2 * score.hat); if (this.spark) set(this.spark, a.spark); set(this.matter.skyTop, a.top, L.open); set(this.matter.skyLevel, a.level, L.open); set(this.matter.sunColour, a.sun, L.open * (0.25 + a.disc)); this.matter.sunAt.value.copy(F.sunDir.value);
+    L.open *= mix(0.78, 1.08, score.swell) * (1 + 0.06 * score.hit + 0.03 * score.answer + 0.35 * score.burst); L.open **= a.span; L.open = mix(Math.min(mix(1.3, 1.75, smooth(0.25, 0.4, a.span)), L.open), L.open, a.under); L.lamps *= mix(0.7, 1.15, score.swell); L.thick *= mix(1.25, 0.95, score.swell); F.exposure.value = 1 + 0.02 * score.hit + 0.08 * score.burst;
+    F.ring(score.rings); set(F.ringColour, a.spark); const m = this.matter; set(m.spark, a.spark); m.answer.value = score.answer; m.which.value = score.which; m.awake.value = mix(0.62, 0.3, this.world.realms[this.world.at(t)].laws.age) * (t < W.peak ? 0.72 : 1); const p = t < W.peak ? null : (W.from ??= this.world.way.at(W.peak)); m.woken.value.set(p?.x ?? 0, p?.z ?? 0, score.woken);
+    F.thick.value = a.thick * L.thick; set(F.lets, a.lets); set(F.top, a.top, L.open); set(F.level, a.level, L.open); set(F.deep, a.deep, L.open); set(F.sun, a.sun, L.open); F.fall.value = a.fall; F.surface.value = a.surface; F.shafts.value = a.shafts * (0.55 + 0.6 * score.swell + 0.12 * score.hit); F.patches.value = a.patches; F.back.value = a.back ?? 0.34; F.halos.value = (a.halos ?? 0.7) * 0.6; const way = this.world.sunWay, up = a.tall ?? 0.6; void eye; F.sunDir.value.set(way[0], up, way[1]).normalize();
+    this.sun.color.setRGB(...a.sun); this.sun.intensity = a.strength * L.open; this.sky.color.setRGB(...a.top.map((v, i) => v + 0.9 * (1 - a.under) * a.level[i])); this.sky.groundColor.setRGB(...a.level); this.sky.intensity = a.sky * 2.2 * L.open; this.matter.glow.value = 5.2 * L.lamps * (1 + 0.15 * score.hit); this.dustGlow.value = 0.4 * L.open * (1 + 2.2 * score.hat); if (this.spark) set(this.spark, a.spark); set(this.matter.skyTop, a.top, L.open); set(this.matter.skyLevel, a.level, L.open); set(this.matter.sunColour, a.sun, L.open * (0.25 + a.disc)); this.matter.sunAt.value.copy(F.sunDir.value);
   }
 
   /** Words that were found only after the film had begun. */
@@ -98,15 +120,15 @@ export class Stage {
   async ready() { await this.letters?.ready(); }
   /** eye: from the operator. music: what the song is doing now. */
   update(t, eye, music) {
-    const score = this.world.score.at(t, music); this.lit(t, music, eye, score); const lampy = this.breath.lamps, warm = this.world.air.warmLamps;
-    const h = this.world.way.at(t), film = this.film; if (!this.heroSeen || Math.abs(t - (this.lastT ?? t)) > 0.5) { this.hero.restart(); this.show.restart(); this.letters?.restart(); } this.heroSeen = true; this.lastT = t;
-    const now = { t, h, music, score, light: this.breath, air: this.world.air, warm, sun: film.sunDir.value }; this.hero.update(now); const on = this.show.update(t, now), lamps = [...this.hero.lamps, ...this.show.lamps];
+    const score = this.world.score.at(t, music); this.lit(t, music, eye, score); this.turn(t, score); const air = this.air = this.world.airAt(t), lampy = this.breath.lamps, warm = air.warmLamps, jump = !this.heroSeen || Math.abs(t - (this.lastT ?? t)) > 0.5;
+    const h = this.world.way.at(t), film = this.film; if (jump) { this.hero.restart(); this.show.restart(); this.letters?.restart(); } this.heroSeen = true; this.lastT = t;
+    const now = { t, h, music, score, light: this.breath, air, warm, sun: film.sunDir.value }; this.hero.update(now); const on = this.show.update(t, now), lamps = [...this.hero.lamps, ...this.show.lamps];
     // Where people dance there is enough to follow; the thread of light steps back.
     if (this.thread) this.thread.visible = !(on.parade > 0.05);
     if (this.threadAt && this.thread.visible) for (const k of [2.2, 4.4, 7.5]) { const p = this.threadAt(t + k + this.from.value - 0.6); lamps.push({ x: p[0], y: p[1], z: p[2], reach: 40, r: 1, g: 0.82, b: 0.48, strength: 34 * lampy * (0.2 + 1.2 * score.voice) }); }
-    for (const l of this.world.lamps || []) { const d = Math.hypot(l.x - eye.p[0], l.z - eye.p[2]); if (d < 190) lamps.push({ ...l, r: warm[0], g: warm[1], b: warm[2], strength: l.strength * lampy * 1.6 }); }
+    for (const k of this.there) for (const l of this.world.realms[k].lamps) { if (t < l.since || t > l.until) continue; const d = Math.hypot(l.x - eye.p[0], l.z - eye.p[2]); if (d < 190) lamps.push({ ...l, r: warm[0], g: warm[1], b: warm[2], strength: l.strength * lampy * 1.6 }); }
     if (this.clock) { this.from.value = 0.4 + Math.max(10, this.world.hero.size * 0.6) / Math.max(1, h.speed); this.clock.value = t; this.voice.value = score.voice * 1.25; } this.matter.time.value = t; film.time.value = t;
     this.sun.target.position.set(eye.p[0] + eye.f[0] * 60, eye.p[1], eye.p[2] + eye.f[2] * 60); this.sun.position.copy(film.sunDir.value).multiplyScalar(260).add(this.sun.target.position); this.sun.target.updateMatrixWorld();
-    if (this.fish) this.swim(t, score); this.ground(eye); this.triangles = this.towers.update(eye) + this.small.update(eye) + this.bridges.update(eye) + (this.rails?.update(eye) || 0) + this.hero.triangles; const c = film.camera; c.position.set(...eye.p); c.up.set(...eye.u); c.fov = eye.fov * (1 - 0.006 * score.hit - 0.03 * score.burst); c.lookAt(eye.p[0] + eye.f[0], eye.p[1] + eye.f[1], eye.p[2] + eye.f[2]); c.updateProjectionMatrix(); c.updateMatrixWorld(); if (this.letters) { this.letters.update(t, eye, score); lamps.push(...this.letters.lamps); } film.light(lamps); film.sharp.value = eye.focus; film.depthOfField.value = Math.max(3, eye.focus * 0.8); film.bokeh.value = eye.open * 1.5;
+    if (this.fish) { this.fish.visible = this.there.some((k) => this.world.realms[k].fish) && film.surface.value > eye.p[1] - 4; if (this.fish.visible) this.swim(t, score); } this.ground(eye, t, jump); this.triangles = (this.rails?.update(eye, t) || 0) + this.hero.triangles; this.places.forEach((q, k) => { for (const c of Object.values(q)) this.triangles += this.there.includes(k) ? c.update(eye, t) : c.hide(); }); const c = film.camera; c.position.set(...eye.p); c.up.set(...eye.u); c.fov = eye.fov * (1 - 0.006 * score.hit - 0.03 * score.burst); c.lookAt(eye.p[0] + eye.f[0], eye.p[1] + eye.f[1], eye.p[2] + eye.f[2]); c.updateProjectionMatrix(); c.updateMatrixWorld(); if (this.letters) { this.letters.update(t, eye, score); lamps.push(...this.letters.lamps); } film.light(lamps); film.sharp.value = eye.focus; film.depthOfField.value = Math.max(3, eye.focus * 0.8); film.bokeh.value = eye.open * 1.5;
   }
 }

@@ -48,7 +48,7 @@ export class Film {
     const c = mix(this.level, this.top, pow(smoothstep(-0.02, 0.9, up), 1.35)), low = mix(c, this.deep, smoothstep(0.06, -0.5, up));
     // Looking up through water: the surface, a moving net of light, brightest around the sun.
     const high = max(this.surface.sub(y), 1), at = this.eye.xz.add(d.xz.mul(high.div(max(up, 0.05)))), ripple = noiseAt(vec3(at.x.mul(0.055), this.time.mul(0.22), at.y.mul(0.055))).r.sub(0.5).abs().mul(-5.5).add(1).clamp(0, 1), finer = noiseAt(vec3(at.x.mul(0.17), this.time.mul(0.4).add(7), at.y.mul(0.17))).g.sub(0.5).abs().mul(-5).add(1).clamp(0, 1);
-    const over = smoothstep(0.16, 0.7, up).mul(step(1, this.surface)).mul(pow(max(dot(d, this.sunDir), 0), 3).mul(1.5).add(0.18));
+    const over = smoothstep(0.16, 0.7, up).mul(smoothstep(0, 9, this.surface.sub(this.eye.y))).mul(pow(max(dot(d, this.sunDir), 0), 3).mul(1.5).add(0.18));
     return low.mul(lost.mul(0.85).add(0.15)).add(this.sun.mul(sunny).mul(lost).mul(this.back)).add(this.sun.mul(ripple.pow(2).add(finer.pow(3).mul(0.5))).mul(over).mul(0.55));
   }
 

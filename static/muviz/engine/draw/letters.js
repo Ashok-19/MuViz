@@ -45,10 +45,10 @@ class Slot {
 
 export class Letters {
   constructor(world, film) {
-    this.world = world; this.film = film; this.verse = world.verse; const c = (r, g, b) => uniform(new Vector3(r, g, b)), a = world.air, light = a.level[0] * 0.3 + a.level[1] * 0.59 + a.level[2] * 0.11, spark = a.spark;
+    this.world = world; this.film = film; this.verse = world.verse; const c = (r, g, b) => uniform(new Vector3(r, g, b)), spark = world.air.spark;
     // In a dark place the words shine. Against a bright sky nothing that shines can be read, so there they stand dark. The judge has seen
     // how bright each shot is; without the judge the air of the place has to do.
-    this.bright = light > 0.2 && a.span < 0.5; this.look = { glow: c(...spark), power: uniform(3) };
+    this.look = { glow: c(...spark), power: uniform(3) };
     this.slots = Array.from({ length: SLOTS }, () => new Slot(film, this.look)); this.objects = this.slots.map((s) => s.mesh); this.lamps = []; this.quiet = false;
   }
   /** Fetches the lettering. Without it the system's own letters are used. */
@@ -67,12 +67,12 @@ export class Letters {
     this.look.power.value = 1.7 * (1 + 0.35 * score.hit);
   }
   /** Whether words must be dark in this shot. */
-  against(shot) { return shot.bright === undefined ? this.bright : shot.bright > 0.40; }
+  against(shot) { return shot.bright !== undefined ? shot.bright > 0.40 : (shot.pale ??= (({ level: [r, g, b], span }) => r * 0.3 + g * 0.59 + b * 0.11 > 0.2 && span < 0.5)(this.world.airAt((shot.from + shot.to) / 2))); }
   /** The place of a line in the shot that is running now; found once for each shot. */
   spot(s, shot, take) {
     // A line keeps its place for as long as the take goes on, whatever the camera does.
     if (s.spots.has(take)) return s.spots.get(take); const { operator, way, land, hero } = this.world, l = s.line, a = Math.max(l.from, shot.from), b = Math.max(a + 0.1, l.end);
-    const p = spotFor({ rows: s.rows, force: l.force, times: [a, (a + b) / 2, b], look: (t) => operator.at(t), hero: (t) => operator.middle(way.at(t)), size: hero.size, free: (x, y) => !operator.blocked(x, y), ground: land.height, seed: this.verse.seed * 13 + l.i * 101 + Math.round(shot.from), scale: this.verse.font === 'narrow' ? 1.35 : 1, reach: this.against(shot) ? 6 : 26, taken: this.slots.filter((o) => o !== s && o.line && o.line.gone > l.from && o.line.from < l.gone).map((o) => o.spots.get(take)).filter(Boolean) }); s.spots.set(take, p); return p;
+    const p = spotFor({ rows: s.rows, force: l.force, times: [a, (a + b) / 2, b], look: (t) => operator.at(t), hero: (t) => operator.middle(way.at(t)), size: hero.size, free: (x, y) => !operator.blocked(x, y, (a + b) / 2), ground: (x, z) => land.height(x, z, (a + b) / 2), seed: this.verse.seed * 13 + l.i * 101 + Math.round(shot.from), scale: this.verse.font === 'narrow' ? 1.35 : 1, reach: this.against(shot) ? 6 : 26, taken: this.slots.filter((o) => o !== s && o.line && o.line.gone > l.from && o.line.from < l.gone).map((o) => o.spots.get(take)).filter(Boolean) }); s.spots.set(take, p); return p;
   }
   stand(s, t, eye, score) {
     const { film } = this, l = s.line, p = this.spot(s, eye.shot, eye.take), T = Math.tan(film.camera.fov * Math.PI / 360), asp = film.camera.aspect, dark = this.against(eye.shot) ? 1 : 0, f = unit(eye.f), u = unit(eye.u), q = unit(cross(f, u)), k = Math.min(1, asp / 1.5);
@@ -86,6 +86,6 @@ export class Letters {
       for (let z = SLICES - 1; z >= 0; z--) { const Q = add(O, N, -z / (SLICES - 1) * h * 0.17); for (const [x, y] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) put(add(add(Q, ax, x * W), u, y ? -down : up), cell.x + (x > 0 ? cell.w : 0), cell.y + (y ? CELL : 0), lit, gone, z / (SLICES - 1), (i * 0.37) % 1); }
     });
     const g = s.mesh.geometry; g.setDrawRange(0, s.cells.length * SLICES * 6); for (const name of ['position', 'before', 'normal', 'along', 'spot', 'state']) g.attributes[name].needsUpdate = true; s.mesh.visible = true; s.fresh = false;
-    if (!dark && shine > 0.02) { const [r, gg, b] = this.world.air.spark, front = add(mid, N, h * 1.5); for (const x of [-0.3, 0.3]) { const P = add(front, ax, x * s.rows.wide * h); this.lamps.push({ x: P[0], y: P[1], z: P[2], reach: 6 + p.z * 0.6, r, g: gg, b, strength: shine * (0.5 + p.z * 0.22) * (1 + 0.5 * score.hit) }); } }
+    if (!dark && shine > 0.02) { const [r, gg, b] = this.world.airAt(t).spark, front = add(mid, N, h * 1.5); for (const x of [-0.3, 0.3]) { const P = add(front, ax, x * s.rows.wide * h); this.lamps.push({ x: P[0], y: P[1], z: P[2], reach: 6 + p.z * 0.6, r, g: gg, b, strength: shine * (0.5 + p.z * 0.22) * (1 + 0.5 * score.hit) }); } }
   }
 }

@@ -9,14 +9,14 @@ import { understand } from './understand.js';
 import { direct } from './director.js';
 import { lawsOf } from './laws.js';
 import { READY } from './heroes.js';
-import { buildWorld } from './world.js';
+import { buildWorld, makeRoom } from './world.js';
 import { Film } from './draw/film.js';
 import { Stage } from './draw/stage.js';
 import { Pace } from './draw/pace.js';
 import { review } from './draw/rushes.js';
 
 /** Raised whenever the same recipe would no longer give the same world. Older ones are then made again. */
-export const RECIPE = 3;
+export const RECIPE = 4;
 /** Slower than this, in milliseconds for one picture at the smallest size, is no film. */
 const TOO_SLOW = 90, SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
 
@@ -38,7 +38,7 @@ export class FilmPainter {
     await tell('Finding its story', 0.08); this.map = map; this.on_ = words.on !== false; const lines = (words.lines || []).filter((l) => l.w || l.w === ''), renderer = this.renderer = new WebGPURenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(1); await renderer.init(); renderer.shadowMap.enabled = true; if (!(await real(renderer))) throw new Error('no graphics card');
     const kept = info.recipe?.v === RECIPE && !info.again ? info.recipe : null, recipe = kept ?? this.write({ map, info, lines });
-    await tell('Building its world', 0.22); const world = this.world = buildWorld({ map, treatment: recipe.treatment, laws: recipe.laws, seed: recipe.seed, lines, traits: recipe.traits }); if (kept) world.operator.shots = kept.shots;
+    await tell('Building its world', 0.22); const world = this.world = buildWorld({ map, treatment: recipe.treatment, laws: recipe.laws, seed: recipe.seed, lines, traits: recipe.traits }); if (kept) { world.operator.shots = kept.shots; makeRoom(world); }
     this.camera = new PerspectiveCamera(40, this.size[0] / this.size[1], 0.25, 1400); this.film = new Film(renderer, null, this.camera); this.stage = new Stage(world, this.film); await Promise.race([this.stage.ready(), wait(2500)]); this.film.open(this.stage.scene, this.stage.sun); this.ear = new SongEar(map);
     if (!kept) { await tell('Choosing where the camera stands', 0.4); await review({ renderer, film: this.film, stage: this.stage, ear: this.ear, budget: 9000, step: (k) => this.tell({ step: 'Choosing where the camera stands', share: 0.4 + 0.55 * k }) }); recipe.shots = world.operator.shots; }
     await tell('Ready', 0.97); this.fit(); this.sing(); await this.trial(); this.ready = true; this.tell({ film: { recipe } });
@@ -50,7 +50,7 @@ export class FilmPainter {
   }
   /** The first pictures prepare the graphics card. Then a few are timed, down to the smallest size, before anybody sees them. */
   async trial() {
-    for (let i = 0; i < 2; i++) { this.draw(0, 1 / 30); await this.done(); }
+    for (let i = 0; i < 2; i++) { this.stage.warm(); this.film.render(); await this.done(); this.draw(0, 1 / 30); await this.done(); }
     for (;;) { const from = performance.now(); for (let i = 0; i < 3; i++) this.draw(i / 30, 1 / 30); await this.done(); const ms = (performance.now() - from) / 3; if (ms < 34 || this.pace.level === 2) { if (ms > TOO_SLOW) throw new Error(`too slow: ${ms.toFixed(0)} ms for a picture`); break; } this.pace.level++; this.fit(); }
     this.film.known = false; this.fade = 0;
   }

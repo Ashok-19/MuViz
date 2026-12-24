@@ -18,5 +18,13 @@ export function faults(m, { dark = false, hero = null } = {}) {
   const out = []; if (hero) { if (hero.alone < 0.0012) out.push('no hero'); else if (hero.seen < hero.alone * 0.8) out.push('hidden'); else if (hero.seen > 0.7) out.push('too close'); } if (m.black > (dark ? 0.6 : 0.35)) out.push('black'); if (m.bare > (dark ? 0.55 : 0.36)) out.push('empty'); if (m.mirror > 0.7) out.push('mirrored'); if (m.spread < (dark ? 0.12 : 0.2)) out.push('flat'); if (m.bright > 0.8) out.push('washed out');
   return out;
 }
+/** What stays of a picture in the memory: its colours, coarsely, and where they are. pixels as above. */
+export function trace(pixels, width = LOOK.width, height = LOOK.height, across = 8, down = 5) {
+  const out = new Float32Array(across * down * 3), n = new Float32Array(across * down); for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const k = Math.min(down - 1, Math.floor(y * down / height)) * across + Math.min(across - 1, Math.floor(x * across / width)); n[k]++; for (let c = 0; c < 3; c++) out[k * 3 + c] += pixels[(y * width + x) * 4 + c] / 255; } return out.map((v, i) => v / n[Math.floor(i / 3)]);
+}
+/** How different two pictures stay in the memory, 0 to 1. Below about 0.07 one feels to have seen it already. */
+export const differs = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s / a.length); };
+export const SEEN = 0.07;
+
 /** One number for choosing between places that all have something wrong: less is better. Not seeing the hero is worse than anything else. */
 export const blame = (list, hero) => list.reduce((n, f) => n + ({ 'no hero': 4, hidden: 3, 'too close': 2 }[f] ?? 1), 0) + (hero?.alone ? 1 - Math.min(1, hero.seen / hero.alone) : 0);

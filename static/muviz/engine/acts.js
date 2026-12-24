@@ -20,14 +20,17 @@ const DAY = new Set(['at first light', 'under a white noon sun']), NIGHTLY = new
 const ROOM = { alone: 0, leave: 0.45, travel: 0.7, return: 0.85, quiet: 0, gather: 0.3, blow: 1, peak: 1, after: 0.85, last: 0 };
 
 /** For every step of the arc: { piece: how much of it, 0 to 1 }. Something new comes each time, and nothing that has come is taken away again. */
-export function actsOf({ arc, profile, ground, hour, call }) {
+export function actsOf({ arc, profile, ground, hour, call, at = null }) {
   // What does not suit the song stays away, however little is left then.
-  const order = Object.entries(PIECES).filter(([k, p]) => k !== 'giant' && !p.not.includes(ground) && !(DAY.has(hour) && NIGHTLY.has(k))).map(([k, p]) => [k, call(p, profile)]).sort((a, b) => b[1] - a[1]).filter(([, v]) => v > 0.35).map(([k]) => k).slice(0, 2), vast = call(PIECES.giant, profile) > 0.15; let known = 0;
+  // at(part): the place and the hour of that step, when the film goes through several.
+  const suits = (ground, hour) => Object.entries(PIECES).filter(([k, p]) => k !== 'giant' && !p.not.includes(ground) && !(DAY.has(hour) && NIGHTLY.has(k))).map(([k, p]) => [k, call(p, profile)]).sort((a, b) => b[1] - a[1]).filter(([, v]) => v > 0.35).map(([k]) => k).slice(0, 2), orders = new Map(), orderOf = (b) => { const q = at?.(b) ?? { ground, hour }, k = q.ground + q.hour; if (!orders.has(k)) orders.set(k, suits(q.ground, q.hour)); return orders.get(k); }, vast = call(PIECES.giant, profile) > 0.15; let known = 0;
+  // The same guests in every place would make all places one. A piece comes to the strongest steps only, never to more than a third of them.
+  const most = Math.max(2, Math.ceil(arc.length / 3)), picked = new Map(), dear = [...arc].sort((a, b) => (b.role === 'peak') - (a.role === 'peak') || b.force - a.force || a.part - b.part), may = (k, b) => { if (!picked.has(k)) { const own = []; for (const q of dear) if (own.length < most && orderOf(q).includes(k)) own.push(q.part); picked.set(k, new Set(own)); } return picked.get(k).has(b.part); };
   return arc.map((b) => {
-    const room = ROOM[b.role] ?? 0.6, strong = b.force > 0.5, much = room * clamp(0.35 + 0.75 * b.force); if (much < 0.12) return {};
+    const order = orderOf(b), room = ROOM[b.role] ?? 0.6, strong = b.force > 0.5, much = room * clamp(0.35 + 0.75 * b.force); if (much < 0.12) return {};
     if (b.role === 'peak') known = order.length; else if (strong && ['travel', 'return', 'blow', 'after'].includes(b.role)) known = Math.min(order.length, known + 1);
     // Fireworks belong to the great moment alone.
-    const n = Math.max(1, b.role === 'gather' || !strong ? 1 : known), out = {}; order.slice(0, n).forEach((k, i) => { if (k === 'fireworks' && b.role !== 'peak') return; out[k] = clamp(much * (i ? 0.9 : 1)); }); if (vast && (b.role === 'peak' || (b.role === 'after' && b.nth === 0 && strong))) out.giant = 1; return out;
+    const n = Math.max(1, b.role === 'gather' || !strong ? 1 : known), out = {}; order.slice(0, n).forEach((k, i) => { if ((k === 'fireworks' && b.role !== 'peak') || !may(k, b)) return; out[k] = clamp(much * (i ? 0.9 : 1)); }); if (vast && (b.role === 'peak' || (b.role === 'after' && b.nth === 0 && strong))) out.giant = 1; return out;
   });
 }
 /** Where the giant stands: ahead of the hero and a little to one side, and how many times its size it is. Used by the world, which keeps that

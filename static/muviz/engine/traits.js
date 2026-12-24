@@ -70,11 +70,11 @@ function withWords({ traits, major }, words) {
 }
 
 /** The profile of a song: its traits, how they change from part to part, and what its words carry. */
-export function profile({ map, measures, words, read }) {
+export function profile({ map, measures, words, read, partWords = [] }) {
   const said = words?.trust ? words : SILENT;
   const parts = measures.parts.map((part, i) => {
     const s = map.sections[i] || {};
-    return { start: part.start, end: part.end, energy: s.energy ?? 0.5, drop: !!s.drop, build: s.build || 0, label: s.label ?? i, traits: withWords(read(part), SILENT) };
+    return { start: part.start, end: part.end, energy: s.energy ?? 0.5, drop: !!s.drop, build: s.build || 0, label: s.label ?? i, traits: withWords(read(part), partWords[i] ?? SILENT), images: partWords[i]?.images ?? {} };
   });
   return { traits: withWords(read(measures.song), said), parts, images: said.images, words: { trust: said.trust, feel: said.feel, heat: said.heat, near: said.near }, tempo: measures.song.tempo };
 }

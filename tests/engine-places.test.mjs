@@ -28,8 +28,8 @@ test('what stands there is whole, finite, the same for the same dice, and light 
 });
 
 test('every place can be built for its heroes, and the hero always stays above the ground', () => {
-  for (const ground of Object.keys(PLACES)) { const treatment = direct({ profile, map, seed: 11, can: READY, where: [ground] }), world = buildWorld({ map, treatment, laws: lawsOf(profile, ground), seed: 11 }); assert.equal(world.ground, ground);
-    for (let t = 0; t < map.duration; t += 1.3) { const h = world.way.at(t); assert.ok(h.y >= world.land.height(h.x, h.z) - 0.3, `${ground}: under the ground at ${t}`); } }
+  for (const ground of Object.keys(PLACES)) { const treatment = direct({ profile, map, seed: 11, can: READY, where: [ground] }), world = buildWorld({ map, treatment, laws: lawsOf(profile, ground), seed: 11 }); assert.deepEqual(world.realms.map((q) => q.ground), [ground]);
+    for (let t = 0; t < map.duration; t += 1.3) { const h = world.way.at(t); assert.ok(h.y >= world.land.height(h.x, h.z, t) - 0.3, `${ground}: under the ground at ${t}`); } }
 });
 
 test('the hour changes the light everywhere, least of all deep under water', () => {

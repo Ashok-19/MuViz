@@ -99,3 +99,7 @@ export const GOAL_ON = {
 };
 /** Things that can't do what a want asks of them. */
 export const CANNOT = { climb: ['boat', 'train', 'car', 'whale', 'drum'], outrun: ['bell', 'seed', 'lantern', 'whale'], gather: ['crown', 'car', 'train'], follow: ['drum', 'crown', 'bell'], escape: ['drum'] };
+
+/** Where each hero can go on its journey. Whoever walks or rolls needs firm ground; whoever flies goes nearly everywhere, and a few also under water. */
+const FIRM = ['sand', 'ice', 'stone', 'city', 'forest', 'field'], OPEN = [...FIRM, 'cloud', 'water'], ALL = [...OPEN, 'deep'];
+export const GOES = { car: FIRM, train: FIRM, machine: FIRM, drum: FIRM, masks: FIRM, wolf: FIRM, crown: FIRM, boat: ['water', 'cloud', 'deep'], kite: OPEN, bird: OPEN, moth: OPEN, letters: OPEN, comet: OPEN, lantern: ALL, cloth: ALL, seed: ALL, whale: ALL, bell: ['deep', 'water', 'cloud'] };

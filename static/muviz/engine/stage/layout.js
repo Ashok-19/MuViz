@@ -6,11 +6,11 @@ const patch = (x, z, seed) => 0.5 + 0.5 * wander(x / 70 + 0.37 * wander(z / 55, 
 
 /** way: the route. kit: how many towers, bridges and so on there are to choose from; wide: how far each tower really reaches from its middle. clear: metres on both sides of the way that
     nothing may lie on. high: how far the hero reaches
-    above its way. fill, heaps: how much stands and lies about, see places.js. Returns lists of { kit, x, y, z, turn, size, far }. */
-export function layout({ way, laws, seed, kit, ground, corridor = 24, clear = 0, high = 14, fill = 1, heaps = 1 }) {
-  const r = dice(seed * 71 + 3), bridges = [], dense = laws.density ?? 0.5, order = laws.order ?? 0.5, towers = [], small = [], step = mix(17, 10, dense), rows = [corridor + 9, corridor + 34, corridor + 72, corridor + 125, corridor + 200], end = way.map.duration + 8;
-  for (let t = -6, far = 0, last = null; t < end; t += 0.5) {
-    const h = way.at(Math.max(0, t)), back = Math.min(0, t) * 12, x0 = h.x + Math.sin(h.heading) * back, z0 = h.z + Math.cos(h.heading) * back; if (last) far += Math.hypot(x0 - last[0], z0 - last[1]); last = [x0, z0]; if (far < step && t > -6) continue; far = 0;
+    above its way. fill, heaps: how much stands and lies about, see places.js. from, to: only beside this stretch of the way, in seconds. Returns lists of { kit, x, y, z, turn, size, far }. */
+export function layout({ way, laws, seed, kit, ground, corridor = 24, clear = 0, high = 14, fill = 1, heaps = 1, from = -6, to = Infinity }) {
+  const r = dice(seed * 71 + 3), bridges = [], dense = laws.density ?? 0.5, order = laws.order ?? 0.5, towers = [], small = [], step = mix(17, 10, dense), rows = [corridor + 9, corridor + 34, corridor + 72, corridor + 125, corridor + 200], end = Math.min(to, way.map.duration + 8);
+  for (let t = from, far = 0, last = null, first = true; t < end; t += 0.5) {
+    const h = way.at(Math.max(0, t)), back = Math.min(0, t) * 12, x0 = h.x + Math.sin(h.heading) * back, z0 = h.z + Math.cos(h.heading) * back; if (last) far += Math.hypot(x0 - last[0], z0 - last[1]); last = [x0, z0]; if (far < step && !first) continue; far = 0; first = false;
     const sx = -Math.cos(h.heading), sz = Math.sin(h.heading);
     for (const side of [-1, 1]) rows.forEach((row, k) => {
       const off = side * (row + (r() - 0.5) * mix(26, 6, order) * (1 + k * 0.4)), along = (r() - 0.5) * mix(14, 2, order), x = x0 + sx * off + Math.sin(h.heading) * along, z = z0 + sz * off + Math.cos(h.heading) * along, full = patch(x, z, seed);
@@ -31,7 +31,7 @@ export function layout({ way, laws, seed, kit, ground, corridor = 24, clear = 0,
     const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, over = way.distanceTo(mx, mz) < corridor, low = Math.min(a.y + 40 * a.tall, b.y + 40 * b.tall), y = over ? Math.max(low, ground(mx, mz) + 46) : mix(a.y + 14, low, r()); if (over && y > Math.min(a.y + 52 * a.tall, b.y + 52 * b.tall)) continue;
     // Whatever hangs below a bridge must stay well above the hero wherever the two cross, not only in the middle.
     if ([0, 0.17, 0.33, 0.5, 0.67, 0.83, 1].some((q) => { const n = way.nearest(a.x + dx * q, a.z + dz * q); return n.distance < corridor * 0.6 && y - 17 < n.y + high; })) continue;
-    const k = a.radius * 0.55 / gap; bridges.push({ kit: r.int(0, kit.bridges - 1), x: a.x + dx * k, z: a.z + dz * k, y, turn: Math.atan2(dx, dz), size: 1, tall: 1, long: long / 50 });
+    const k = a.radius * 0.55 / gap; bridges.push({ ends: [a, b], kit: r.int(0, kit.bridges - 1), x: a.x + dx * k, z: a.z + dz * k, y, turn: Math.atan2(dx, dz), size: 1, tall: 1, long: long / 50 });
   }
   return { towers, small, bridges };
 }

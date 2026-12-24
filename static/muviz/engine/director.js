@@ -5,6 +5,7 @@
 import { intensities } from '../voyage/journey.js';
 import { dice } from '../voyage/maths.js';
 import { actsOf } from './acts.js';
+import { journeyOf } from './journey.js';
 import { HEROES, GROUNDS, HOURS, WANTS, FORCES, ENDS, MOTIFS, GOAL_ON, CANNOT } from './story.js';
 
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
@@ -75,7 +76,7 @@ const BEATS = {
 
 /** How a step is filmed: how close, what the camera does, and why. The first entry opens the step. */
 const SHOTS = {
-  alone: [['detail', 'hold', 'to meet the hero by touch before we see where it is'], ['vast', 'draw back', 'to show how alone it is']],
+  alone: [['wide', 'draw back', 'to show how alone it is'], ['detail', 'hold', 'to know the hero by touch'], ['middle', 'follow', 'to be on its side']],
   leave: [['middle', 'follow', 'we leave with it'], ['vast', 'look ahead', 'to see the goal'], ['near', 'beside', 'to stay with it']],
   travel: [['wide', 'alongside', 'to feel the speed'], ['near', 'follow', 'to see what the way does to it'], ['detail', 'pass close', 'the marks of the road'], ['middle', 'from ahead', 'it comes towards us']],
   return: [['wide', 'same move as before', 'so that the change is felt'], ['detail', 'hold', 'on what keeps returning'], ['middle', 'follow', 'we know the way now']],
@@ -95,18 +96,22 @@ const SIGHTS = {
 
 /** Cuts lie on bars. A calm song looks at one thing for long; a restless one changes sooner. Two shots in a row are never equally close.
     Where the show is on, every other shot leaves the hero and looks at what is happening. */
-function shotsOf(arc, bars, traits, r, acts = []) {
+function shotsOf(arc, bars, traits, r, acts = [], journey = []) {
   // The film is one take. It only cuts where the music tears: on the first blow, and into the great moment.
-  const out = []; let size = null, side = r.side(), blown = false;
+  const out = [], turns = journey.slice(1).map((c) => c.from); let size = null, side = r.side(), blown = false, since = 0;
   for (const step of arc) {
     const tears = step.role === 'peak' || (step.role === 'blow' && !blown); if (step.role === 'blow') blown = true;
     const list = SHOTS[step.role], calm = 1 - (0.5 * traits.restless + 0.5 * traits.power), long = (11 + 11 * calm) * (step.force < 0.3 ? 1.3 : 1), show = Object.entries(acts[step.part] || {}).sort((a, b) => b[1] - a[1]).map(([k]) => k), bar = bars.length > 2 ? (bars[bars.length - 1] - bars[0]) / (bars.length - 1) : 2;
     const span = Math.max(long, bar * 4), sights = show.flatMap((k) => SIGHTS[k]); if (show.includes('giant')) sights.sort((a, b) => (b[0] === 'giant') - (a[0] === 'giant')); let turn = show.includes('giant') ? 0 : step.part;
-    const near = (t) => bars.reduce((best, b) => (Math.abs(b - t) < Math.abs(best - t) ? b : best), t + 1e3);
+    const wait = (k) => (list[k][0] === 'detail' ? Math.min(span, 7) : span), near = (t) => bars.reduce((best, b) => (Math.abs(b - t) < Math.abs(best - t) ? b : best), t + 1e3);
     let from = step.start, n = 0;
     while (from < step.end - 0.01) {
-      let to = near(from + span); if (!(to > from + 1.5) || to > step.end - span * 0.45) to = step.end;
-      let k = n % list.length; if (list[k][0] === size) k = (k + 1) % list.length;
+      // The film opens on empty ground, and the first drums begin to fill it. Of close looks a few seconds are enough.
+      const opening = !out.length; let k = n % list.length; if (list[k][0] === size) k = (k + 1) % list.length;
+      let to = near(from + wait(k)); if (!(to > from + 1.5) || to > step.end - wait(k) * 0.45) to = step.end;
+      // Where the world changes a new look begins, and it is one that sees the change.
+      const turn_ = turns.find((x) => x > from + 0.5 && x < to - 0.5); if (turn_) to = turn_; const changes = opening || turns.some((x) => Math.abs(x - from) <= 0.5);
+      if (changes || (!sights.length && since >= 2 && step.end - from > 5)) { const [as, move, why] = changes ? [size === 'vast' ? 'wide' : 'vast', 'before the world', opening ? 'nothing is there yet' : 'the world becomes another one'] : [size === 'wide' ? 'vast' : 'wide', 'before the world', 'to see it grow']; since = 0; out.push({ from, to, part: step.part, on: 'world', size: size = as, move, why, cut: !out.length || (tears && !n), heroSide: side < 0 ? 'left' : 'right' }); from = to; n++; continue; } since++;
       // First the great thing that has just begun, then the hero in the middle of it, and so on in turn.
       if (sights.length && n % 2 === (step.role === 'peak' || step.role === 'blow' ? 0 : 1)) { let q = 0; while (q < sights.length && sights[(turn + q) % sights.length][1] === size) q++; const [on, as, move, why] = sights[(turn + q) % sights.length], how = as !== size ? as : size === 'wide' ? 'near' : 'wide'; turn += q + 1; out.push({ from, to, part: step.part, on, size: size = how, move, why, cut: !out.length || (tears && !n), heroSide: side < 0 ? 'left' : 'right' }); from = to; n++; continue; }
       if (r.yes(0.3)) side = -side;
@@ -130,12 +135,12 @@ export function direct({ profile, map, seed, others = [], can = Object.keys(HERO
   const w = { hero: `the ${H.short}`, Hero: `The ${H.short}`, many: H.many, move: H.move, mark: H.mark, way: G.way, ground: G.say, goal: best.goal, force: F.say, now: F.now, grown: F.grown, motif: MOTIFS[best.motif].say };
   const fill = (s) => s.replace(/\{(\w+)\}/g, (_, k) => (k === 'Force' ? capital(F.say) : w[k]));
   Object.assign(w, { event: fill(E.event).replace(/^The /, 'the ').replace(/^A /, 'a '), cost: fill(E.cost), last: fill(E.last) });
-  const arc = arcOf(map.sections).map((b) => ({ ...b, what: BEATS[b.role](w, b) })), acts = actsOf({ arc, profile, ground: best.ground, hour: best.hour, call }), peak = arc.find((b) => b.role === 'peak');
+  const arc = arcOf(map.sections).map((b) => ({ ...b, what: BEATS[b.role](w, b) })), journey = journeyOf({ arc, profile, cast: best, call, calls, bars: map.bars, r: dice(seed * 41 + 3), where }), placeOf = (b) => journey.find((c) => c.from <= (b.start + b.end) / 2 && c.to > (b.start + b.end) / 2) ?? journey[0], acts = actsOf({ arc, profile, ground: best.ground, hour: best.hour, call, at: placeOf }), peak = arc.find((b) => b.role === 'peak');
   return {
     version: 1, seed, cast: best, fit: top,
     premise: `${capital(H.say)} ${fill(WANTS[best.want].say)}, ${G.way} ${G.say} ${best.hour}.`,
     hero: { what: best.hero, say: H.say, matter: H.matter, mark: H.mark }, place: G.say, hour: best.hour, against: F.say,
     motif: { what: best.motif, say: w.motif }, arc, payoff: { at: peak.start, event: w.event, cost: w.cost },
-    acts, shots: shotsOf(arc, Array.from(map.bars), profile.traits, r, acts),
+    journey, acts, shots: shotsOf(arc, Array.from(map.bars), profile.traits, r, acts, journey),
   };
 }

@@ -23,8 +23,8 @@ test('only those who can play are cast', () => {
 
 test('those who roll or walk have level ground under them for the whole song', () => {
   const treatment = direct({ profile, map, seed: 5, can: ['car'] }), world = buildWorld({ map, treatment, laws: LAWS, seed: 5 });
-  for (let t = 0; t < map.duration; t += 0.9) { const h = world.way.at(t); for (const side of [-1.5, 0, 1.5]) assert.ok(Math.abs(world.land.height(h.x + side, h.z) - h.y) < 0.15, `${t} s: ${world.land.height(h.x + side, h.z) - h.y}`); }
-  for (const o of world.small) assert.ok(world.way.distanceTo(o.x, o.z) > 3.5, 'something lies on the road');
+  for (let t = 0; t < map.duration; t += 0.9) { const h = world.way.at(t); for (const side of [-1.5, 0, 1.5]) assert.ok(Math.abs(world.land.height(h.x + side, h.z, t) - h.y) < 0.15, `${t} s: ${world.land.height(h.x + side, h.z, t) - h.y}`); }
+  for (const o of world.realms.flatMap((q) => q.allSmall)) assert.ok(world.way.distanceTo(o.x, o.z) > 3.5, 'something lies on the road');
 });
 
 test('the way knows when a distance was covered', () => {

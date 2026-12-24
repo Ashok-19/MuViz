@@ -34,6 +34,8 @@ export class Way {
   at(t) { return { x: this.sample(this.x, t), y: this.sample(this.y, t), z: this.sample(this.z, t), heading: this.sample(this.turn, t), speed: this.sample(this.speed, t), far: this.sample(this.far, t) }; }
   /** When the hero has come this many metres. */
   when(far) { let a = 0, b = this.count - 1; while (b - a > 1) { const m = (a + b) >> 1; if (this.far[m] <= far) a = m; else b = m; } return (a + clamp((far - this.far[a]) / (this.far[b] - this.far[a] || 1))) / RATE; }
+  /** The step of the way that lies beside a point, going by z alone. */
+  near(x, z) { void x; let a = 0, b = this.count - 1; while (b - a > 1) { const m = (a + b) >> 1; if (this.z[m] < z) a = m; else b = m; } return a; }
   /** The nearest the way ever comes to a point, seen from above. */
   distanceTo(x, z, step = 8) { return this.nearest(x, z, step).distance; }
   /** The same, and how high the way runs there. */
