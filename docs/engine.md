@@ -22,6 +22,8 @@ A design for the part of MuViz that turns any song into its own world, with nobo
 
 **What we start from:** ten test songs; the existing song analysis, lyrics, player and server; one developer; no build step for the app.
 
+How it should look, with limits that can be checked, is in `design-system.md`.
+
 ## 2. What went wrong before
 
 | Attempt | Fault | Lesson |
