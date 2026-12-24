@@ -9,7 +9,13 @@
 - **Trying it:** `tools/live/` plays a song on your own graphics card. `tools/look/film.mjs` films single moments or clips. `tools/look/shape.mjs` photographs one shape. `tools/look/beside.py` puts our picture next to a reference and measures both.
 
 ## Not done, in the order that matters
-1. **Speed on a real graphics card is unknown.** Goal: a steady 30 pictures a second at 1080p. Costs to look at first: 20 steps of light beams and up to 32 lamps per pixel at full size (`draw/film.js`), one 2048 shadow drawn every picture, everything at full resolution (upscaling with `taau` is bundled but not used).
+1. **Speed: reached.** Measured on a laptop at 1080p with the first test song:
+   | Card | Before | Now |
+   |---|---|---|
+   | GeForce RTX 3050 Laptop | 44 to 50 a second, uneven | a steady 48 (144 Hz screen), full size |
+   | Radeon built into the processor | 13 a second | 28 to 31, drawn at 70% size |
+
+   What did it: light beams and lamp glow are drawn at half size (`draw/film.js`), and `draw/pace.js` holds an even rhythm and draws fewer points only when it must. WebGPU and WebGL 2 are equally fast; the card decides. Chrome on Linux picks the slow one of two cards by itself. `taau` was tried and dropped: thin lights got torn edges.
 2. **The judge is written but not connected** (`engine/judge.js`; `Operator.again(i)` finds another place for a shot). Before the film begins, look at a small picture of every shot and send bad ones back.
 3. **The great moment is only light so far.** The treatment says what happens ("a wave as tall as a house", "the hero becomes what it was looking for"); nothing shows it yet. The same goes for the motif, and for how the drums and the voice move things.
 4. **Heroes are built but not on the stage: every song still gets the whale.** `world.js` must choose by `treatment.cast.hero`, and `draw/stage.js` must draw what it gets.
@@ -27,7 +33,7 @@
 Fine surface detail and sharpness are below the reference. Broken walls look like paper. The sea floor is plain close up. No material for wood. Fish are simple. The camera sometimes picks a dull angle when a shot has few good places.
 
 ## Running the look tools with a graphics card
-They need Playwright (`npm install playwright` outside the repo's own files, or globally) and ffmpeg. `LOOK_GPU=1` uses the installed Chrome and the graphics card. That switch has not been tried on a real one yet.
+They need Playwright (`npm install playwright` outside the repo's own files, or globally) and ffmpeg. `LOOK_GPU=1` uses the installed Chrome and the graphics card. If there are two, `VK_ICD_FILENAMES` chooses: `/usr/share/vulkan/icd.d/nvidia_icd.json` or `radeon_icd.json`. `--speed` measures instead of taking pictures.
 
     LOOK_GPU=1 node tools/look/film.mjs song.mp3 out --lyrics song.lrc --at 30,93,176 --size 1920x1080
     LOOK_GPU=1 node tools/look/film.mjs song.mp3 out --clip 163-176 --size 1920x1080
