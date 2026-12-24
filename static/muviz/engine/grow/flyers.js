@@ -21,6 +21,19 @@ export const lerp = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[
 const about = (a, n, angle) => { const c = Math.cos(angle), s = Math.sin(angle), d = dot(n, a) * (1 - c), x = cross(n, a); return [a[0] * c + x[0] * s + n[0] * d, a[1] * c + x[1] * s + n[1] * d, a[2] * c + x[2] * s + n[2] * d]; };
 /** What is left of `side` once its part along `dir` is taken away: how a frame is carried along a curve without twisting. */
 const carry = (side, dir) => unit(sub(side, mul(dir, dot(side, dir))));
+/** What was perpendicular to `rest` before, once `rest` has swung over to `dir` by the shortest way. Only breaks down when dir = -rest. */
+const swung = (v, rest, dir) => { const k = dot(v, dir) / Math.max(1e-6, 1 + dot(rest, dir)); return [v[0] - (rest[0] + dir[0]) * k, v[1] - (rest[1] + dir[1]) * k, v[2] - (rest[2] + dir[2]) * k]; };
+/** The sideways direction of a journey. It stays the same in a loop or a leap, which is why frames are built on it and not on "up". */
+const sideways = (path, t) => { const v = velocity(path, t, 0.2), l = Math.hypot(v[0], v[2]) || 1; return [v[2] / l, 0, -v[0] / l]; };
+// Turnings as four numbers. Blending these never passes through nothing, as blending directions does when they point apart.
+const turnOf = (x, y, z) => { // from the three directions of a frame
+  const t = x[0] + y[1] + z[2]; let q; if (t > 0) { const k = Math.sqrt(t + 1) * 2; q = [(y[2] - z[1]) / k, (z[0] - x[2]) / k, (x[1] - y[0]) / k, k / 4]; } else if (x[0] > y[1] && x[0] > z[2]) { const k = Math.sqrt(1 + x[0] - y[1] - z[2]) * 2; q = [k / 4, (y[0] + x[1]) / k, (z[0] + x[2]) / k, (y[2] - z[1]) / k]; }
+  else if (y[1] > z[2]) { const k = Math.sqrt(1 + y[1] - x[0] - z[2]) * 2; q = [(y[0] + x[1]) / k, k / 4, (z[1] + y[2]) / k, (z[0] - x[2]) / k]; } else { const k = Math.sqrt(1 + z[2] - x[0] - y[1]) * 2; q = [(z[0] + x[2]) / k, (z[1] + y[2]) / k, k / 4, (x[1] - y[0]) / k]; }
+  return q[3] < 0 ? q.map((v) => -v) : q;
+};
+const twice = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; // b first, then a
+const between = (a, b, k) => { const c = clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], -1, 1), w = Math.acos(c), s = Math.sin(w); if (s < 1e-4) return k < 0.5 ? a : b; const p = Math.sin((1 - k) * w) / s, q = Math.sin(k * w) / s; return a.map((v, i) => v * p + b[i] * q); };
+const frameOf = ([x, y, z, w]) => [[1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)], [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)], [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)]];
 const curve = (points, x) => { // Catmull-Rom through evenly spaced values, x from 0 to points.length - 1
   const n = points.length, i = Math.max(0, Math.min(n - 2, Math.floor(x))), f = x - i, p0 = points[Math.max(0, i - 1)], p1 = points[i], p2 = points[i + 1], p3 = points[Math.min(n - 1, i + 2)];
   return p1 + 0.5 * f * (p2 - p0 + f * (2 * p0 - 5 * p1 + 4 * p2 - p3 + f * (3 * (p1 - p2) + p3 - p0)));
@@ -136,11 +149,11 @@ export function cloth(r, laws, { length = 16, detail = 1 } = {}) {
       const w = unit([cue.wind[0] - (b[0] - a[0]) / 0.14, cue.wind[1] - (b[1] - a[1]) / 0.14, cue.wind[2] - (b[2] - a[2]) / 0.14]);
       vx.push(w[0]); vy.push(w[1]); vz.push(w[2]);
     }
-    const ds = length / nu; let pos = [0, 0, 0], side = null;
+    const ds = length / nu, across0 = mul(sideways(cue.path, t), -1); let pos = [0, 0, 0], side = null;
     for (let i = 0; i <= nu; i++) {
       const u = i / nu, s = u * length, x = u * CLOTH_STEPS, late = t - s / B.speed, free = smooth(0, 0.3, u), e1 = cue.energy(late);
       let d = unit([curve(vx, x), curve(vy, x) - B.droop * u * u * 1.5, curve(vz, x)]);
-      side = side ? carry(side, d) : unit(cross([0, 1, 0], d));
+      side = carry(side || across0, d);
       const up = cross(d, side), twist = B.roll + B.twist * (1.25 * Math.sin(s * 0.29 - t * 1.45 + B.p[0]) + 0.55 * Math.sin(s * 0.63 - t * 2.3 + B.p[1])) + B.chaos * 0.8 * wander(s * 0.3 - t * 1.1, 11);
       const flat = about(side, d, twist), face = cross(d, flat);
       // Long slow S-curves that can be read from far away, the quicker flutter of the free end, and the crack of the whip after a beat.
@@ -194,8 +207,9 @@ function lay(sheet, base, nu, pts, sides, wide, raise = 0.45) {
   for (let i = 0; i <= nu; i++) {
     const k = i * 3, a = Math.max(0, i - 1) * 3, b = Math.min(nu, i + 1) * 3, tx = pts[b] - pts[a], ty = pts[b + 1] - pts[a + 1], tz = pts[b + 2] - pts[a + 2];
     let sx = sides[k], sy = sides[k + 1], sz = sides[k + 2]; const tl = tx * tx + ty * ty + tz * tz || 1, q = (sx * tx + sy * ty + sz * tz) / tl; sx -= tx * q; sy -= ty * q; sz -= tz * q;
-    const l = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1, w = wide(i / nu) / l; sx *= w; sy *= w; sz *= w;
-    const nx = ty * sz - tz * sy, ny = tz * sx - tx * sz, nz = tx * sy - ty * sx, m = raise * w * l / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+    // Where its width points along the strip it can't be laid; it grows thin there instead of turning over at once.
+    const l = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1e-6, half = wide(i / nu) * Math.min(1, l * 2.5), w = half / l; sx *= w; sy *= w; sz *= w;
+    const nx = ty * sz - tz * sy, ny = tz * sx - tx * sz, nz = tx * sy - ty * sx, m = raise * half / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
     sheet.put(base + i, pts[k] - sx, pts[k + 1] - sy, pts[k + 2] - sz);
     sheet.put(base + nu + 1 + i, pts[k] + nx * m, pts[k + 1] + ny * m, pts[k + 2] + nz * m);
     sheet.put(base + 2 * (nu + 1) + i, pts[k] + sx, pts[k + 1] + sy, pts[k + 2] + sz);
@@ -223,16 +237,27 @@ const HIST = 56, HIST_STEP = 1 / 34;
 /** How far the figure has turned: always a little, and in the gesture four whole times round. */
 const spinAt = (cue, t) => { const b = cue.beat(t), n = Math.floor((b - 10) / 32), g = gestureAt(cue, t, 10, 7); return b * (Math.PI / 7) + (cue.gesture ? smooth(0, 1, g) * TAU * 4 : (n + (b - 10 - n * 32 >= 7 ? 1 : g * g * (3 - 2 * g))) * TAU * 4) + cue.energy(t) * 0.6; };
 
+/** The sixteen joints as the figure itself knows them, x beats and a half through its dance; whirl: how far drawn up into the crown. */
+function stanceAt(x, whirl) {
+  const i = Math.floor(x), f = x - i, k = smooth(0, 1, smooth(0.12, 1, f)), P0 = DANCE[(i + 7) % 8], P1 = DANCE[i % 8], P2 = DANCE[(i + 1) % 8], P3 = DANCE[(i + 2) % 8], C = POSES.crown, out = new Array(48);
+  for (let a = 0; a < 48; a++) out[a] = mix(P1[a] + 0.5 * k * (P2[a] - P0[a] + k * (2 * P0[a] - 5 * P1[a] + 4 * P2[a] - P3[a] + k * (3 * (P1[a] - P2[a]) + P3[a] - P0[a]))), C[a], whirl * 0.9);
+  return out;
+}
+/** For every limb a direction that it never points away from in the whole dance. Ribbons are wound from there, so they never jump. */
+const RESTS = BONES.map(([a, b]) => {
+  const seen = []; for (let x = 0; x < 8; x += 0.125) for (const w of [0, 0.5, 1]) { const J = stanceAt(x, w); seen.push(unit([0, 1, 2].map((c) => J[b * 3 + c] - J[a * 3 + c]))); }
+  let best = null, top = -2; for (let k = 0; k < 400; k++) { const y = 1 - (k + 0.5) / 200, q = Math.sqrt(1 - y * y), g = k * 2.399963, d = [Math.cos(g) * q, y, Math.sin(g) * q], worst = seen.reduce((n, v) => Math.min(n, dot(v, d)), 1); if (worst > top) { top = worst; best = d; } }
+  const e1 = unit(cross(Math.abs(best[1]) > 0.7 ? [1, 0, 0] : [0, 1, 0], best)); return { rest: best, e1, e2: cross(best, e1) };
+});
+
 /** The sixteen joints at a moment, in the world about the path, written into `out`. */
 function poseAt(cue, t, H, B, out, o = 0) {
-  const b = cue.beat(t), x = (((b / 2 + B.start) % 8) + 8) % 8, i = Math.floor(x), f = x - i, k = smooth(0, 1, smooth(0.12, 1, f));
-  const P0 = DANCE[(i + 7) % 8], P1 = DANCE[i], P2 = DANCE[(i + 1) % 8], P3 = DANCE[(i + 2) % 8], g = gestureAt(cue, t, 10, 7), whirl = smooth(0, 0.2, g) * smooth(1, 0.8, g), C = POSES.crown;
+  const b = cue.beat(t), x = (((b / 2 + B.start) % 8) + 8) % 8, g = gestureAt(cue, t, 10, 7), whirl = smooth(0, 0.2, g) * smooth(1, 0.8, g), J = stanceAt(x, whirl);
   const p = cue.path(t), spin = spinAt(cue, t) * B.turn, c = Math.cos(spin), s = Math.sin(spin);
   // A leap on the pose made for it, and a rise while she whirls.
-  const hop = (((b / 2 + B.start) % 8) + 8) % 8 - 6, jump = Math.max(0, 1 - hop * hop * 1.3) * 0.34 * (0.5 + cue.energy(t)) + whirl * 0.12 + Math.sin(b * Math.PI) * 0.014;
+  const hop = x - 6, jump = Math.max(0, 1 - hop * hop * 1.3) * 0.34 * (0.5 + cue.energy(t)) + whirl * 0.12 + Math.sin(b * Math.PI) * 0.014;
   for (let j = 0; j < 16; j++) {
-    const q = j * 3; let v = [0, 0, 0];
-    for (let a = 0; a < 3; a++) { const m = P1[q + a] + 0.5 * k * (P2[q + a] - P0[q + a] + k * (2 * P0[q + a] - 5 * P1[q + a] + 4 * P2[q + a] - P3[q + a] + k * (3 * (P1[q + a] - P2[q + a]) + P3[q + a] - P0[q + a]))); v[a] = mix(m, C[q + a], whirl * 0.9); }
+    const q = j * 3, v = [J[q], J[q + 1], J[q + 2]];
     out[o + q] = p[0] + (v[0] * c + v[2] * s) * H; out[o + q + 1] = p[1] + (v[1] + jump) * H; out[o + q + 2] = p[2] + (v[2] * c - v[0] * s) * H;
   }
   return spin;
@@ -254,7 +279,7 @@ export function dancer(r, laws, { height = 9, detail = 1 } = {}) {
     ribbon(skirt, detail ? 26 : 9, { type: 'skirt', layer, angle, long: H * [0.26, 0.4, 0.55][layer] * (0.62 + 0.75 * behind * behind) * r.in(0.82, 1.15) * (1 - r() * L.age * 0.3), wide: H * r.in(0.012, 0.023), lag: r.in(0.75, 1.05), glow: [0.2, 0.45, 0.75][layer] });
   }
   // The body: ribbons wound round each limb, crossing both ways, some with an end come loose.
-  for (const [a, b, thick, n] of BONES) for (let k = 0, m = many(n * 1.15); k < m; k++) ribbon(body, detail ? 18 : 7, { type: 'wrap', a, b, thick: H * thick * r.in(0.55, 1.05), angle: r.in(0, TAU), turns: r.side() * r.in(0.5, 1.4), from: r.in(-0.05, 0.35), to: r.in(0.65, 1.08), wide: H * thick * r.in(0.22, 0.38), glow: 0.1 });
+  for (const [i, [a, b, thick, n]] of BONES.entries()) for (let k = 0, m = many(n * 1.15); k < m; k++) ribbon(body, detail ? 18 : 7, { type: 'wrap', a, b, rest: RESTS[i], thick: H * thick * r.in(0.55, 1.05), angle: r.in(0, TAU), turns: r.side() * r.in(0.5, 1.4), from: r.in(-0.05, 0.35), to: r.in(0.65, 1.08), wide: H * thick * r.in(0.22, 0.38), glow: 0.1 });
   for (let k = 0, n = many(26); k < n; k++) ribbon(body, detail ? 16 : 7, { type: 'head', tilt: r.in(-1.2, 1.2), yaw: r.in(0, TAU), wide: H * r.in(0.008, 0.014), arc: r.in(2.4, 4.6), glow: 0.15 });
   // Streamers: from the hands, long enough to draw; from the crown of the head like hair; a few from the feet.
   for (const [joint, n, len, lag] of [[6, 16, 0.85, 1.1], [9, 16, 0.85, 1.1], [3, 30, 0.5, 0.65], [12, 5, 0.34, 0.5], [15, 5, 0.34, 0.5], [2, 10, 0.75, 1.0]]) {
@@ -289,9 +314,11 @@ export function dancer(r, laws, { height = 9, detail = 1 } = {}) {
           const se = Math.sin(el); p = [p[0] + Math.cos(az) * se * ds, p[1] - Math.cos(el) * ds, p[2] + Math.sin(az) * se * ds];
         }
       } else if (type === 'wrap') {
-        const A = J(q.a, 0.012), C = J(q.b, 0.012), axis = unit(sub(C, A)), len = Math.hypot(C[0] - A[0], C[1] - A[1], C[2] - A[2]), ref = Math.abs(axis[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], e1 = unit(cross(ref, axis)), e2 = cross(axis, e1), spin = -S(0) * B.turn;
+        const A = J(q.a, 0.012), C = J(q.b, 0.012), axis = unit(sub(C, A)), len = Math.hypot(C[0] - A[0], C[1] - A[1], C[2] - A[2]);
+        // The limb as the figure knows it, its ribbons swung over from where the limb rests, and all of it turned with her.
+        const cs = Math.cos(S(0.012)), sn = Math.sin(S(0.012)), own = [axis[0] * cs - axis[2] * sn, axis[1], axis[0] * sn + axis[2] * cs], [e1, e2] = [q.rest.e1, q.rest.e2].map((v) => { const w = swung(v, q.rest.rest, own); return [w[0] * cs + w[2] * sn, w[1], w[2] * cs - w[0] * sn]; });
         for (let i = 0; i <= nu; i++) {
-          const u = i / nu, along = mix(q.from, q.to, u), ang = q.angle + spin + q.turns * u * TAU + Math.sin(t * 1.3 + q.ph) * 0.25;
+          const u = i / nu, along = mix(q.from, q.to, u), ang = q.angle + q.turns * u * TAU + Math.sin(t * 1.3 + q.ph) * 0.25;
           // Full in the middle of the limb, drawn in at the joints; each breathes a little away from it.
           const swell = q.thick * (0.7 + 0.45 * Math.sin(Math.PI * clamp(along)) + 0.16 * Math.sin(u * 7 - t * 5 + q.ph2) * B.wild), c = Math.cos(ang), s = Math.sin(ang);
           const nx = e1[0] * c + e2[0] * s, ny = e1[1] * c + e2[1] * s, nz = e1[2] * c + e2[2] * s;
@@ -355,7 +382,7 @@ export function pages(r, laws, { count = 360, size = 1.15, detail = 1 } = {}) {
     const at = [...cue.path(t)], g = gestureAt(cue, t, 12, 9), ball = smooth(0, 0.32, g) * smooth(1, 0.66, g), burst = smooth(0.62, 0.76, g) * smooth(1, 0.78, g), e = cue.energy(t), beat = cue.beat(t);
     // The stream is worked out at a few places along it and read off between them.
     const N = 40, line = []; for (let i = 0; i <= N; i++) line.push(streamAt(cue, t, B, i / N * 2.6));
-    const read = (late) => { const x = clamp(late / 2.6 * N, 0, N - 1e-3), i = x | 0, f = x - i, a = line[i], b = line[i + 1]; return { p: lerp(a.p, b.p, f), f: a.f, side: a.side, up: a.up }; };
+    const read = (late) => { const x = clamp(late / 2.6 * N, 0, N - 1e-3), i = x | 0, f = x - i, a = line[i], b = line[i + 1]; return { p: lerp(a.p, b.p, f), f: lerp(a.f, b.f, f), side: lerp(a.side, b.side, f), up: lerp(a.up, b.up, f) }; };
     const heart = read(0.55).p, spin = beat * 0.42;
     for (const q of list) {
       const s = read(q.late), swirl = q.angle + t * 0.55 * (q.lead ? 0.5 : 1) - q.late * 2.4, breathe = 1 + 0.32 * Math.sin(q.late * 4.6 - t * 2.3 + B.phase) + 0.14 * Math.sin(beat * Math.PI - q.late * 5) * e;
@@ -369,7 +396,10 @@ export function pages(r, laws, { count = 360, size = 1.15, detail = 1 } = {}) {
         // Rings turning round one another, each page lying along its ring.
         const band = Math.round(q.ball[0] * 4), y = band / 4.4 + q.ball[0] * 0.02, around = q.ball[1] + spin * (band % 2 ? 1.25 : -0.9), R = 4.4 * (0.93 + 0.1 * Math.min(1, q.out)) * (1 + 0.07 * Math.sin(beat * TAU - band * 0.7)) * (1 + burst * 1.5), ring = Math.sqrt(Math.max(0, 1 - y * y * 0.92));
         const target = [heart[0] + Math.cos(around) * ring * R, heart[1] + y * R * 0.9, heart[2] + Math.sin(around) * ring * R], k = smooth(0, 1, clamp(ball * 1.35 - q.late * 0.13));
-        p = lerp(p, target, k); along = unit(lerp(along, [-Math.sin(around), 0.1 * Math.sin(around * 2 + q.ph), Math.cos(around)], k)); across = carry(lerp(across, [-Math.cos(around) * y, ring, -Math.sin(around) * y], k * 0.92), along);
+        p = lerp(p, target, k);
+        // In its ring it lies along the ring and stands across it, and that whole frame goes round.
+        const stand = unit([-y, ring, 0]), lies = twice([0, Math.sin(-around / 2), 0, Math.cos(around / 2)], turnOf([0, 0, 1], stand, cross([0, 0, 1], stand)));
+        [along, across] = frameOf(between(turnOf(along, across, cross(along, across)), lies, k));
       }
       const face = cross(along, across);
       // Each beat the pages strike like wings, the stroke running back along the flock; between beats they curl and flutter.
@@ -391,10 +421,13 @@ export function pages(r, laws, { count = 360, size = 1.15, detail = 1 } = {}) {
 }
 
 // ---------------------------------------------------------------------------------------------- round things, and sparks
-/** A tube along points (flat x, y, z): the sheet holds (nu + 1) by (sides + 1) corners from `base`. radius(u), and a squash across. */
-function sleeve(sheet, base, nu, sides, pts, radius, squash = 1) {
-  let sx = 1, sy = 0, sz = 0;
+/** A tube along points (flat x, y, z): the sheet holds (nu + 1) by (sides + 1) corners from `base`. radius(u), and a squash across.
+    from: where its first seam points, or a function of u for where it points all along. Give one that moves with the body and never lies along
+    the tube, or the tube will twist at once. */
+function sleeve(sheet, base, nu, sides, pts, radius, squash = 1, from = [1, 0, 0]) {
+  const all = typeof from === 'function'; let [sx, sy, sz] = all ? from(0) : from;
   for (let i = 0; i <= nu; i++) {
+    if (all) [sx, sy, sz] = from(i / nu);
     const k = i * 3, a = Math.max(0, i - 1) * 3, b = Math.min(nu, i + 1) * 3; let tx = pts[b] - pts[a], ty = pts[b + 1] - pts[a + 1], tz = pts[b + 2] - pts[a + 2]; const tl = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1; tx /= tl; ty /= tl; tz /= tl;
     const q = sx * tx + sy * ty + sz * tz; sx -= tx * q; sy -= ty * q; sz -= tz * q; let l = Math.sqrt(sx * sx + sy * sy + sz * sz); if (l < 0.2) { sx = -tz; sy = 0; sz = tx; l = Math.sqrt(sx * sx + sz * sz); if (l < 0.2) { sx = 0; sy = tz; sz = -ty; l = Math.sqrt(sy * sy + sz * sz); } } sx /= l; sy /= l; sz /= l;
     const ux = ty * sz - tz * sy, uy = tz * sx - tx * sz, uz = tx * sy - ty * sx, rad = radius(i / nu);
@@ -407,7 +440,7 @@ function sparks(r, count, life, rise, spread, size) {
   for (const s of list) { s.base = sheet.count; const luck = r(); for (let k = 0; k < 4; k++) sheet.corner(k & 1 ? 1 : -1, k & 2 ? 1 : -1, luck, 0, [KIND.lamp, 1, luck]); const b = s.base; sheet.faces.push(b, b + 1, b + 3, b, b + 3, b + 2); }
   const set = (t, from, burst = 0) => {
     for (const s of list) {
-      const age = (((t * s.rate / life + s.phase) % 1) + 1) % 1, p = from(age * life), out = spread * (0.2 + age) * (1 + burst), w = s.size * (1 - age) * (0.6 + 0.4 * Math.sin(t * 23 + s.a * 9)) * (1 + burst * 0.8);
+      const age = (((t * s.rate / life + s.phase) % 1) + 1) % 1, p = from(age * life), out = spread * (0.2 + age) * (1 + burst), w = s.size * (1 - age) * Math.min(1, age * 20) * (0.6 + 0.4 * Math.sin(t * 23 + s.a * 9)) * (1 + burst * 0.8);
       const x = p[0] + s.x * out + Math.sin(t * 2.1 + s.a + age * 6) * spread * 0.9 * age, y = p[1] + age * rise * s.y * (1 + burst * 0.6), z = p[2] + s.z * out + Math.cos(t * 1.7 + s.a + age * 5) * spread * 0.9 * age;
       for (let k = 0; k < 4; k++) sheet.put(s.base + k, x, y, z);
       // The corners all sit on the point; the material spreads them to face the camera by this size.
@@ -545,13 +578,15 @@ export function bird(r, laws, { span = 12, detail = 1 } = {}) {
     let f = unit([Math.sin(h) * Math.cos(pitch), Math.sin(pitch), Math.cos(h) * Math.cos(pitch)]), s = unit(cross([0, 1, 0], f)); s = about(s, f, bank); return { f, s, u: cross(f, s) };
   }
   const pts = new Float64Array(64 * 3), sides = new Float64Array(64 * 3);
+  /** The upper side of a wing that is raised by el: it tips over with the wing, all the way up. */
+  const above = (side, el) => [-side * Math.sin(el), Math.cos(el), 0];
 
   function shape(t, cue, me) {
     const at = [...cue.path(t)], A = attitude(t, cue), S = stroke(t, cue), bob = -Math.cos(S.ph) * 0.022 * W * S.amp * (0.6 + B.heavy) + Math.sin(t * 0.8) * 0.06;
     const world = (p) => [A.s[0] * p[0] + A.u[0] * (p[1] + bob) + A.f[0] * p[2], A.s[1] * p[0] + A.u[1] * (p[1] + bob) + A.f[1] * p[2], A.s[2] * p[0] + A.u[2] * (p[1] + bob) + A.f[2] * p[2]];
     // The wing's bones, for one side, as they are `late` radians of the stroke behind the shoulder.
     const wing = (side) => {
-      const lift = (late) => Math.sin(S.ph - late) * S.amp, rising = Math.max(0, Math.cos(S.ph - 0.25)) * S.amp * (1 - S.glide), loading = -Math.cos(S.ph - 0.5) * S.amp;
+      const lift = (late) => Math.sin(S.ph - late) * S.amp, up = Math.cos(S.ph - 0.25), rising = (up + Math.sqrt(up * up + 0.1)) / 2 * S.amp * (1 - S.glide), loading = -Math.cos(S.ph - 0.5) * S.amp;
       const e1 = lift(0) * 0.52 + 0.14 + S.glide * 0.04, e2 = lift(0.45) * 0.72 + 0.12 - rising * 0.1, e3 = lift(1.05) * 0.95 + 0.02 + S.glide * 0.13;
       const w1 = 0.2 + rising * 0.3, w2 = -0.34 + rising * 0.12 + S.glide * 0.08, w3 = 0.16 + rising * 0.95;
       const dir = (el, back) => [side * Math.cos(el) * Math.cos(back), Math.sin(el), -Math.sin(back) * Math.cos(el)];
@@ -566,14 +601,14 @@ export function bird(r, laws, { span = 12, detail = 1 } = {}) {
         if (q.type === 'primary') {
           // Outer primaries point along the hand; inner ones swing round to trail backwards. The outermost spread like fingers.
           const sweep = mix(1.34, 0.02, k ** 0.85) + w.rising * 0.55 * k + (1 - w.rising) * -0.06 * k;
-          root = lerp(w.wr, w.ha, k * 0.95); d = w.dir(mix(w.e2, w.e3, k) + (k > 0.55 ? (k - 0.55) * 0.3 * (w.loading + S.glide * 0.6) : 0), w.w3 * k + sweep);
-          flat = [0, 1, 0]; bend = (w.loading * 0.17 + S.glide * 0.07) * k; twist = -w.loading * 0.25 * k;
+          const el = mix(w.e2, w.e3, k) + (k > 0.55 ? (k - 0.55) * 0.3 * (w.loading + S.glide * 0.6) : 0);
+          root = lerp(w.wr, w.ha, k * 0.95); d = w.dir(el, w.w3 * k + sweep); flat = above(q.side, el); bend = (w.loading * 0.17 + S.glide * 0.07) * k; twist = -w.loading * 0.25 * k;
         } else if (q.type === 'secondary' || q.type === 'tertial') {
-          const tert = q.type === 'tertial'; root = tert ? lerp(w.sh, w.el, k) : lerp(w.el, w.wr, k); d = w.dir((tert ? w.e1 * 0.4 : w.e2 * 0.55) - 0.04, tert ? mix(1.75, 1.6, k) : mix(1.6, 1.36, k * k) + w.rising * 0.1); flat = [0, 1, 0]; bend = w.loading * 0.05;
+          const tert = q.type === 'tertial'; root = tert ? lerp(w.sh, w.el, k) : lerp(w.el, w.wr, k); const el = (tert ? w.e1 * 0.4 : w.e2 * 0.55) - 0.04; d = w.dir(el, tert ? mix(1.75, 1.6, k) : mix(1.6, 1.36, k * k) + w.rising * 0.1); flat = above(q.side, el); bend = w.loading * 0.05;
         } else {
           // Coverts: short, over the roots, along the whole leading edge.
           const x = k * 2.85, seg = x < 1 ? [w.sh, w.el, x] : x < 2 ? [w.el, w.wr, x - 1] : [w.wr, w.ha, (x - 2) / 0.85];
-          root = add(lerp(seg[0], seg[1], seg[2]), [0, W * 0.0045 * q.layer, W * (0.016 - 0.011 * (q.layer - 1) + 0.004)]); d = w.dir(mix(w.e1, w.e3, k) * 0.4 - 0.02, 1.52 - 0.75 * smooth(0.6, 1, k)); flat = [0, 1, 0];
+          root = add(lerp(seg[0], seg[1], seg[2]), [0, W * 0.0045 * q.layer, W * (0.016 - 0.011 * (q.layer - 1) + 0.004)]); const el = mix(w.e1, w.e3, k) * 0.4 - 0.02; d = w.dir(el, 1.52 - 0.75 * smooth(0.6, 1, k)); flat = above(q.side, el);
         }
       } else if (q.type === 'tail') {
         const fan = (q.k - 0.5) * (0.75 + S.glide * 0.25 + 0.55 * S.deep + Math.sin(t * 1.9) * 0.08);
@@ -603,13 +638,13 @@ export function bird(r, laws, { span = 12, detail = 1 } = {}) {
     // Trunk, neck and head. The head holds level while the body bobs under it.
     const zs = [-0.18, -0.12, -0.05, 0.02, 0.085, 0.14, 0.185, 0.218, 0.242, 0.262], rs = [0.009, 0.021, 0.037, 0.043, 0.035, 0.02, 0.017, 0.0225, 0.019, 0.009], ys = [0.004, 0.0, -0.005, -0.004, 0.003, 0.012, 0.02, 0.025, 0.025, 0.023];
     for (let i = 0; i <= bu; i++) { const x = i / bu * (zs.length - 1), z = curve(zs, x) * W, y = curve(ys, x) * W - bob * smooth(5, 8, x) * 0.7; const p = world([0, y, z]); pts[i * 3] = p[0]; pts[i * 3 + 1] = p[1]; pts[i * 3 + 2] = p[2]; }
-    sleeve(body, trunk, bu, bs, pts, (u) => curve(rs, u * (rs.length - 1)) * W * (1 + Math.sin(t * 2.3) * 0.008), 0.95);
+    sleeve(body, trunk, bu, bs, pts, (u) => curve(rs, u * (rs.length - 1)) * W * (1 + Math.sin(t * 2.3) * 0.008), 0.95, A.s);
     for (const arm of arms) {
       const w = wings[arm.side], chain = [w.sh, w.sh, w.el, w.wr, w.ha, w.ha];
       for (let i = 0; i <= 24; i++) { const x = i / 24 * 3 + 1, k = Math.min(3, Math.floor(x)), p = world(lerp(chain[k], chain[k + 1], x - k)); pts[i * 3] = p[0]; pts[i * 3 + 1] = p[1]; pts[i * 3 + 2] = p[2]; }
-      sleeve(body, arm.base, 24, 10, pts, (u) => W * (0.021 - 0.016 * u ** 0.7), 0.55);
+      sleeve(body, arm.base, 24, 10, pts, (u) => W * (0.021 - 0.016 * u ** 0.7), 0.55, A.f);
     }
-    const hy = W * 0.028 - bob * 0.7, seg = (sheet, base, nu, sides, a, b, r0, r1, sag, squash) => { for (let i = 0; i <= nu; i++) { const u = i / nu, p = world([mix(a[0], b[0], u), mix(a[1], b[1], u) - u * u * sag, mix(a[2], b[2], u)]); pts[i * 3] = p[0]; pts[i * 3 + 1] = p[1]; pts[i * 3 + 2] = p[2]; } sleeve(sheet, base, nu, sides, pts, (u) => mix(r0, r1, u ** 0.8), squash); };
+    const hy = W * 0.028 - bob * 0.7, seg = (sheet, base, nu, sides, a, b, r0, r1, sag, squash) => { for (let i = 0; i <= nu; i++) { const u = i / nu, p = world([mix(a[0], b[0], u), mix(a[1], b[1], u) - u * u * sag, mix(a[2], b[2], u)]); pts[i * 3] = p[0]; pts[i * 3 + 1] = p[1]; pts[i * 3 + 2] = p[2]; } sleeve(sheet, base, nu, sides, pts, (u) => mix(r0, r1, u ** 0.8), squash, Math.abs(b[2] - a[2]) > 1e-6 ? A.s : A.f); };
     seg(face, beak, 10, 10, [0, hy - W * 0.003, W * 0.253], [0, hy - W * 0.008, W * 0.332], W * 0.0105, W * 0.0006, W * 0.008, 0.8);
     seg(face, jaw, 8, 8, [0, hy - W * 0.009, W * 0.252], [0, hy - W * 0.014, W * 0.31], W * 0.0065, W * 0.0006, W * 0.002, 0.6);
     for (const q of eyes) seg(face, q.base, 6, 8, [q.side * W * 0.0158, hy + W * 0.001, W * 0.244], [q.side * W * 0.0205, hy + W * 0.001, W * 0.244], W * 0.0044, W * 0.001, 0, 1);
@@ -694,10 +729,17 @@ export function wolf(r, laws, { length = 10, detail = 1 } = {}) {
 
   function shape(t, cue, me) {
     let burst = 0; for (let k = 0; k < WOLF_HIST; k++) { const b = wolfPose(cue, t - k * WOLF_STEP, S, B, hist, k * WJ * 3); if (!k) burst = b; }
-    const at = [...cue.path(t)], e = cue.energy(t);
+    const at = [...cue.path(t)], e = cue.energy(t), lateral = sideways(cue.path, t), forward = [-lateral[2], 0, lateral[0]];
+    // It runs, leaps and bends in one plane, and frames are built on the direction that looks out of it. Only the first piece of a leg, from the
+    // middle of the body to the hip, points that way itself.
+    const aside = (c, u) => (c.j.length === 5 ? unit(lerp(forward, lateral, smooth(0.12, 0.42, u))) : lateral);
     const J = (j, ago) => { const x = clamp(ago / WOLF_STEP, 0, WOLF_HIST - 1.001), i = x | 0, f = x - i, a = (i * WJ + j) * 3, b = a + WJ * 3; return [mix(hist[a], hist[b], f) - at[0], mix(hist[a + 1], hist[b + 1], f) - at[1], mix(hist[a + 2], hist[b + 2], f) - at[2]]; };
     /** A point along a chain of joints, and the chain's thickness there. */
-    const along = (c, u, ago) => { const x = clamp(u) * (c.j.length - 1), i = Math.min(c.j.length - 2, Math.floor(x)), f = x - i, a = J(c.j[i], ago), b = J(c.j[i + 1], ago); return { p: lerp(a, b, f), r: mix(c.r[i], c.r[i + 1], f) * S, d: sub(b, a) }; };
+    const along = (c, u, ago) => {
+      const x = clamp(u) * (c.j.length - 1), i = Math.min(c.j.length - 2, Math.floor(x)), f = x - i, a = J(c.j[i], ago), b = J(c.j[i + 1], ago), p = lerp(a, b, f), r = mix(c.r[i], c.r[i + 1], f) * S;
+      // A folded leg has pieces that shrink to nothing and turn over, so what grows on it also minds where the leg as a whole points.
+      return { p, r, d: c.j.length === 5 ? add(sub(b, a), mul(sub(J(c.j[4], ago), J(c.j[1], ago)), 0.6)) : sub(b, a) };
+    };
     for (const c of chains) {
       const radii = [];
       for (let i = 0; i <= c.nu; i++) {
@@ -706,11 +748,11 @@ export function wolf(r, laws, { length = 10, detail = 1 } = {}) {
         // The surface boils; the head, ears and muzzle hold their shape.
         radii.push(q.r * (c.sharp ? 0.94 : 0.8 + 0.22 * wander(u * c.nu * 0.45 - t * 3.3, c.seed)) * (1 - burst * 0.75));
       }
-      sleeve(core, c.base, c.nu, c.sides, pts, (u) => radii[Math.round(u * c.nu)] * (c.sharp && u > 0.86 ? Math.sqrt(Math.max(0.01, 1 - ((u - 0.86) / 0.14) ** 2)) : 1));
+      sleeve(core, c.base, c.nu, c.sides, pts, (u) => radii[Math.round(u * c.nu)] * (c.sharp && u > 0.86 ? Math.sqrt(Math.max(0.01, 1 - ((u - 0.86) / 0.14) ** 2)) : 1), 1, (u) => aside(c, u));
     }
     for (const q of locks) {
       const chain = WOLF[q.c];
-      const h = along(chain, q.u, 0), back = unit(mul(h.d, chain.j[0] === 8 ? 1 : -1)), e1 = unit(cross(back, [1, 0, 0.001])), top = e1[1] < 0 ? mul(e1, -1) : e1, side = unit(cross(back, top));
+      const h = along(chain, q.u, 0), back = unit(mul(h.d, chain.j[0] === 8 ? 1 : -1)), top = unit(cross(aside(chain, q.u), back)), side = cross(back, top);
       const out = add(mul(top, Math.cos(q.turn) * Math.sign(q.lift || 1)), mul(side, Math.sin(q.turn))), wave = Math.sin(t * 9 + q.ph);
       let p = add(h.p, mul(out, h.r * 0.72));
       for (let i = 0; i <= 6; i++) {
@@ -718,10 +760,10 @@ export function wolf(r, laws, { length = 10, detail = 1 } = {}) {
         const dir = unit(add(add(mul(back, 0.55 + u * 0.8), mul(out, Math.abs(q.lift) * (1 - u * 0.8))), [wave * u * 0.22, u * 0.3 + Math.sin(t * 7 + q.ph - u * 4) * u * 0.3, 0]));
         p = add(p, mul(dir, q.long / 6 * (1 - burst * 0.5)));
       }
-      sleeve(core, q.base, 6, 5, pts, (u) => h.r * 0.3 * (1 - u) * (1 - burst * 0.7) + 0.008 * S, 0.45);
+      sleeve(core, q.base, 6, 5, pts, (u) => h.r * 0.3 * (1 - u) * (1 - burst * 0.7) + 0.008 * S, 0.45, aside(chain, q.u));
     }
     for (const q of puffs) {
-      const c = WOLF[q.c], lag = q.lag * B.trail * (1 + burst * 0.6), h = along(c, q.u, lag), d = unit(h.d), e1 = unit(cross([0.13, 1, 0.07], d)), e2 = cross(d, e1);
+      const c = WOLF[q.c], lag = q.lag * B.trail * (1 + burst * 0.6), h = along(c, q.u, lag), d = unit(h.d), e1 = carry(aside(c, q.u), d), e2 = cross(d, e1);
       const turn = q.a + t * q.rate * (q.kind ? 1.3 : 0.5), rad = h.r * q.out * (c.sharp ? 0.55 : 1);
       // What is left behind rises and curls; in the leap all of it flies apart and comes back.
       const age = q.kind ? lag : 0, curlx = Math.sin(t * 2.2 * q.rate + q.ph + age * 5) * age * 0.75 * S * B.loose, curlz = Math.cos(t * 1.8 * q.rate + q.ph * 2 + age * 4) * age * 0.75 * S * B.loose, scatter = burst * (0.5 + q.y) * 2.6 * S * (q.kind ? 1 : 0.75);

@@ -26,3 +26,12 @@ test('soft heroes: they move, and a moment looks the same whether it was reached
     a.move(4); assert.notDeepEqual(corners(a), jumped, `${name} stands still`);
   }
 });
+
+test('soft heroes: nothing turns over from one picture to the next, not even in their great gesture', () => {
+  for (const name of ['cloth', 'dancer', 'pages', 'lantern', 'bird', 'wolf']) for (const seed of [7, 31]) {
+    const h = flyers[name](dice(seed), all(0.5), { detail: 0 }), dt = 1 / 60, was = h.sheets.map((s) => s.position.slice()), step = h.sheets.map((s) => new Float32Array(s.position.length)); let wild = 0, seen = 0;
+    // From before the gesture until after it. Sparks are left out: they go out in one place and are lit in another.
+    for (let t = 5, first = 0; t < 14; t += dt, first++) { h.move(t); h.sheets.forEach((s, k) => { if (s.look === 'spark') return; const p = s.position, q = was[k], d = step[k]; for (let i = 0; i < p.length; i += 3) { const x = p[i] - q[i], y = p[i + 1] - q[i + 1], z = p[i + 2] - q[i + 2]; if (first > 1) { seen++; if (Math.hypot(x - d[i], y - d[i + 1], z - d[i + 2]) > 0.3) wild++; } d[i] = x; d[i + 1] = y; d[i + 2] = z; } q.set(p); }); }
+    assert.ok(wild / seen < 5e-5, `${name}, seed ${seed}: ${wild} of ${seen} corners jump`);
+  }
+});
